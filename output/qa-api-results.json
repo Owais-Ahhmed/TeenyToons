@@ -1,0 +1,11 @@
+{
+  "Business": "The Green House",
+  "Products": 91,
+  "Categories": 12,
+  "DeliveryAreas": 2,
+  "SignalRNegotiateStatus": 200,
+  "UnauthenticatedHistoryStatus": 401,
+  "ImageBytes": 15370,
+  "ImageFirstRequestMs": 1220,
+  "ImageCachedRequestMs": 6
+}

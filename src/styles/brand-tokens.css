@@ -1,0 +1,10 @@
+/* Automatic logo colors are defaults. Client overrides always take precedence. */
+:root {
+  --brand-primary: var(--client-brand-primary, var(--auto-brand-primary, var(--theme-brand-primary, #444444)));
+  --brand-dark: var(--client-brand-dark, var(--auto-brand-dark, var(--theme-brand-dark, #222222)));
+  --brand-accent: var(--client-brand-accent, var(--auto-brand-accent, var(--theme-brand-accent, #999999)));
+  --brand-surface: var(--client-brand-surface, var(--auto-brand-surface, var(--theme-brand-surface, #f7f7f7)));
+  --brand-font: var(--client-brand-font, 'Segoe UI', sans-serif);
+  --food-vector-primary: var(--client-food-vector-primary, color-mix(in srgb, var(--brand-primary) 75%, var(--brand-dark)));
+  --food-vector-accent: var(--client-food-vector-accent, color-mix(in srgb, var(--brand-accent) 35%, var(--brand-primary)));
+}

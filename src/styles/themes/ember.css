@@ -1,0 +1,13 @@
+/* Example second client theme. Import this instead of amg.css in theme.css. */
+:root {
+  --brand-primary: #a43f29;
+  --brand-dark: #592419;
+  --brand-accent: #efbc66;
+  --brand-surface: #fbf4ed;
+  --brand-logo: url('/branding/ember/logo.svg');
+  --hero-image: url('https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=1600&q=85');
+  --hero-image-1: var(--hero-image);
+  --hero-image-2: url('https://images.unsplash.com/photo-1645112411341-6c4fd023714a?auto=format&fit=crop&w=1600&q=85');
+  --hero-image-3: url('https://images.unsplash.com/photo-1579751626657-72bc17010498?auto=format&fit=crop&w=1600&q=85');
+  --brand-font: 'Segoe UI', sans-serif;
+}

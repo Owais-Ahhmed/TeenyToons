@@ -1,0 +1,1124 @@
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __decorateClass = (decorators, target, key, kind) => {
+  var result = kind > 1 ? void 0 : kind ? __getOwnPropDesc(target, key) : target;
+  for (var i = decorators.length - 1, decorator; i >= 0; i--)
+    if (decorator = decorators[i])
+      result = (kind ? decorator(target, key, result) : decorator(result)) || result;
+  if (kind && result) __defProp(target, key, result);
+  return result;
+};
+
+// src/app/core/api/storefront-api.ts
+import { inject, Injectable, signal } from "@angular/core";
+import { HttpClient, HttpHeaders, HttpParams } from "@angular/common/http";
+import { firstValueFrom, timeout } from "rxjs";
+
+// src/environments/environment.ts
+var environment = {
+  apiBaseUrl: "https://grocery-pos-api.retale.tech/apigateway"
+};
+
+// src/app/config/business.config.ts
+var BUSINESS_CONFIG = {
+  shortCode: "TGH"
+  // Delivery branches and fees are resolved from the public delivery-area API.
+};
+
+// src/app/features/checkout/checkout-request.ts
+function buildCheckoutRequest(details, cartId, mode, location, deliveryArea) {
+  if (!cartId) throw new Error("Your cart is unavailable. Please return to the menu.");
+  if (mode === "pickup") {
+    if (!location) throw new Error("Choose a pickup branch before placing your order.");
+    return {
+      cartId,
+      orderType: "Pickup",
+      customerName: details.customerName,
+      customerMobile: details.customerMobile,
+      customerEmail: details.customerEmail,
+      notes: details.notes
+    };
+  }
+  if (!deliveryArea?.id || !Number.isFinite(deliveryArea.deliveryCharges) || deliveryArea.deliveryCharges < 0)
+    throw new Error("Choose a valid delivery area before placing your order.");
+  if (deliveryArea.businessLocationId !== location?.id)
+    throw new Error("The cart branch does not match the selected delivery area.");
+  return {
+    cartId,
+    orderType: "Delivery",
+    deliveryAreaId: deliveryArea.id,
+    customerName: details.customerName,
+    customerMobile: details.customerMobile,
+    customerEmail: details.customerEmail,
+    deliveryAddress: details.deliveryAddress,
+    notes: details.notes
+  };
+}
+function readPlacedOrder(response) {
+  const value = response;
+  const order = value?.order ?? value;
+  if (!order || typeof order.orderNumber !== "string" || !order.orderNumber.trim())
+    throw new Error(
+      "Order confirmation is unavailable. Please contact the restaurant before retrying."
+    );
+  return order;
+}
+
+// src/app/core/models/tracking-contract.ts
+function readTracking(response) {
+  const value = response;
+  const tracking = value?.tracking ?? value?.orderTracking ?? value?.order ?? value;
+  if (!tracking || typeof tracking.orderNumber !== "string" || typeof tracking.orderStatus !== "string" || typeof tracking.paymentStatus !== "string" || typeof tracking.totalAmount !== "number" || !Number.isFinite(tracking.totalAmount))
+    throw new Error("The tracking response is unavailable.");
+  return tracking;
+}
+
+// src/app/core/api/storefront-api.ts
+var StorefrontApi = class {
+  http = inject(HttpClient);
+  base = environment.apiBaseUrl;
+  cartImages = signal({});
+  imageKey(id) {
+    return `ecommerce:${BUSINESS_CONFIG.shortCode}:image:${id}`;
+  }
+  rememberImage(id, image) {
+    if (!image) return;
+    this.cartImages.update((images) => ({ ...images, [id]: image }));
+    try {
+      sessionStorage.setItem(this.imageKey(id), image);
+    } catch {
+    }
+  }
+  savedImage(id) {
+    if (this.cartImages()[id]) return this.cartImages()[id];
+    try {
+      return sessionStorage.getItem(this.imageKey(id)) || void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  business() {
+    return firstValueFrom(
+      this.http.get("/storefront-api/business", {
+        params: { code: BUSINESS_CONFIG.shortCode }
+      })
+    );
+  }
+  scope(businessId, businessLocationId) {
+    return new HttpParams().set("businessId", businessId).set("businessLocationId", businessLocationId);
+  }
+  get(path, params, headers) {
+    return firstValueFrom(
+      this.http.get(`${this.base}/ecommerceService/${path}`, { params, headers })
+    );
+  }
+  post(path, body, headers) {
+    return firstValueFrom(
+      this.http.post(`${this.base}/ecommerceService/${path}`, body, { headers })
+    );
+  }
+  guest(token) {
+    return new HttpHeaders({ "X-Guest-Token": token });
+  }
+  async categories(b, l) {
+    return (await this.get("EcommerceCatalog/categories", this.scope(b, l))).categories;
+  }
+  productRequests = /* @__PURE__ */ new Map();
+  products(b, l) {
+    const key = JSON.stringify([b, l]);
+    const pending = this.productRequests.get(key);
+    if (pending) return pending;
+    const request = this.get("EcommerceCatalog/products", this.scope(b, l)).then((response) => response.products).finally(() => this.productRequests.delete(key));
+    this.productRequests.set(key, request);
+    return request;
+  }
+  async popularProducts(b, l) {
+    return (await this.get(
+      "EcommerceCatalog/popular-products",
+      this.scope(b, l).set("take", 12)
+    )).products;
+  }
+  async deliveryAreas(businessId, cityName) {
+    let params = new HttpParams().set("businessId", businessId);
+    if (cityName) params = params.set("cityName", cityName);
+    return (await this.get(
+      "EcommerceDeliveryArea/available-areas",
+      params
+    )).deliveryAreas;
+  }
+  async resolveBranch(businessId, deliveryAreaId) {
+    return (await this.get(
+      "EcommerceDeliveryArea/resolve-branch",
+      new HttpParams().set("businessId", businessId).set("deliveryAreaId", deliveryAreaId)
+    )).deliveryArea;
+  }
+  async tracking(orderNumber, mobileNumber) {
+    return readTracking(
+      await firstValueFrom(this.http.post(
+        `${this.base}/ecommerceService/EcommerceOrderTracking/get-status`,
+        { orderNumber, mobileNumber }
+      ).pipe(timeout(12e3)))
+    );
+  }
+  async product(slug, b, l) {
+    const response = await this.get(
+      `EcommerceCatalog/product/${encodeURIComponent(slug)}`,
+      this.scope(b, l)
+    );
+    const hasVariants = response.hasVariants ?? response.product.hasVariants ?? false;
+    const variants = response.variants ?? response.product.variants ?? [];
+    if (hasVariants && (!Array.isArray(variants) || !variants.length || variants.some((v) => !v.ecommerceProductId || !v.productVariantId || !v.name || !Number.isFinite(v.sellingPrice) || v.sellingPrice < 0)))
+      throw new Error("Product options are unavailable. Please try again.");
+    this.rememberImage(response.product.id, response.product.imageUrl);
+    for (const variant of variants) this.rememberImage(variant.ecommerceProductId, variant.imageUrl || response.product.imageUrl);
+    return { ...response.product, hasVariants, variants };
+  }
+  normalizeCart(response) {
+    return {
+      ...response.cart,
+      subtotal: response.cart.subTotal,
+      items: response.cart.items.map((item) => ({ ...item, imageUrl: item.imageUrl || this.savedImage(item.ecommerceProductId) }))
+    };
+  }
+  async createCart(businessId, businessLocationId, guestToken) {
+    return this.normalizeCart(
+      await this.post(
+        "EcommerceCart/create-or-get",
+        { businessId, businessLocationId, ...guestToken ? { guestToken } : {} }
+      )
+    );
+  }
+  async cart(id, token) {
+    return this.normalizeCart(
+      await this.get(
+        `EcommerceCart/${id}`,
+        void 0,
+        this.guest(token)
+      )
+    );
+  }
+  add(id, token, ecommerceProductId, quantity) {
+    return this.post(
+      `EcommerceCart/${id}/items`,
+      { ecommerceProductId, quantity },
+      this.guest(token)
+    );
+  }
+  remove(id, token, item) {
+    return firstValueFrom(
+      this.http.delete(`${this.base}/ecommerceService/EcommerceCart/${id}/items/${item}`, {
+        headers: this.guest(token)
+      })
+    );
+  }
+  requestOtp(mobileNumber) {
+    return this.post("EcommerceCustomer/request-otp", { mobileNumber });
+  }
+  verifyOtp(body) {
+    return this.post("EcommerceCustomer/verify-otp", body);
+  }
+  async orders(b, l, token) {
+    const response = await this.get(
+      "EcommerceCustomer/my-orders",
+      this.scope(b, l),
+      new HttpHeaders({ "X-Customer-Session": token })
+    );
+    return Array.isArray(response) ? response : response.orders;
+  }
+  order(number, token) {
+    return this.get(
+      `EcommerceOrder/by-order-number/${encodeURIComponent(number)}`,
+      void 0,
+      new HttpHeaders({ "X-Customer-Session": token })
+    );
+  }
+  async checkout(body, guest, session) {
+    let headers = this.guest(guest);
+    if (session) headers = headers.set("X-Customer-Session", session);
+    return readPlacedOrder(await this.post("EcommerceOrder/place-order", body, headers));
+  }
+};
+StorefrontApi = __decorateClass([
+  Injectable({ providedIn: "root" })
+], StorefrontApi);
+
+// src/app/core/api/api-message.ts
+import { HttpErrorResponse } from "@angular/common/http";
+function apiMessage(error) {
+  if (!(error instanceof HttpErrorResponse) || typeof error.error !== "object" || !error.error) return;
+  const value = error.error.message ?? error.error.Message;
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, 500) : void 0;
+}
+
+// src/app/core/state/storefront-store.ts
+import { computed, inject as inject3, Injectable as Injectable3, signal as signal2 } from "@angular/core";
+import { HttpErrorResponse as HttpErrorResponse2 } from "@angular/common/http";
+
+// src/app/core/state/brand-theme.ts
+import { DOCUMENT } from "@angular/common";
+import { Injectable as Injectable2, inject as inject2 } from "@angular/core";
+
+// src/app/core/models/brand-palette.ts
+function hex(rgb) {
+  return "#" + rgb.map(
+    (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")
+  ).join("");
+}
+function mix(a, b, t) {
+  return a.map((v, i) => v * (1 - t) + b[i] * t);
+}
+function luminance(rgb) {
+  return rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+}
+function paletteFromPixels(pixels) {
+  const buckets = /* @__PURE__ */ new Map();
+  for (let i = 0; i + 3 < pixels.length; i += 4) {
+    if (pixels[i + 3] < 180) continue;
+    const rgb = [pixels[i], pixels[i + 1], pixels[i + 2]];
+    const max = Math.max(...rgb), min = Math.min(...rgb);
+    if (min > 235) continue;
+    const key = rgb.map((v) => Math.round(v / 32)).join(",");
+    const entry = buckets.get(key) || { rgb, count: 0, score: 0 };
+    entry.count++;
+    entry.score += 1 + (max - min) / 90;
+    buckets.set(key, entry);
+  }
+  const colors = [...buckets.values()].sort((a, b) => b.score - a.score);
+  if (!colors.length) return null;
+  let primary = colors[0].rgb;
+  for (let i = 0; i < 20 && 1.05 / (luminance(primary) + 0.05) < 4.5; i++)
+    primary = mix(primary, [0, 0, 0], 0.08);
+  const secondary = colors.find(
+    (c) => c.rgb.reduce((n, v, i) => n + Math.abs(v - colors[0].rgb[i]), 0) > 140
+  )?.rgb;
+  return {
+    primary: hex(primary),
+    dark: hex(mix(primary, [0, 0, 0], 0.38)),
+    accent: hex(secondary || mix(colors[0].rgb, [255, 255, 255], 0.6)),
+    surface: hex(mix(primary, [255, 255, 255], 0.96))
+  };
+}
+
+// src/app/core/state/brand-theme.ts
+var BrandTheme = class {
+  ready() {
+    this.document.documentElement.dataset["brandingReady"] = "true";
+  }
+  unavailable() {
+    this.document.documentElement.dataset["brandingFailed"] = "true";
+  }
+  setBusiness(code) {
+    if (this.document.documentElement.dataset["businessCode"] !== code) {
+      this.reset();
+      this.document.documentElement.dataset["businessCode"] = code;
+    }
+  }
+  document = inject2(DOCUMENT);
+  source = "";
+  reset() {
+    this.source = "";
+    for (const key of ["primary", "dark", "accent", "surface"])
+      this.document.documentElement.style.removeProperty("--auto-brand-" + key);
+  }
+  applyLogo(image, source) {
+    if (source === this.source) return;
+    try {
+      const canvas = this.document.createElement("canvas");
+      canvas.width = 48;
+      canvas.height = 48;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return;
+      context.drawImage(image, 0, 0, 48, 48);
+      const palette = paletteFromPixels(context.getImageData(0, 0, 48, 48).data);
+      if (!palette) return;
+      this.source = source;
+      for (const [key, color] of Object.entries(palette))
+        this.document.documentElement.style.setProperty("--auto-brand-" + key, color);
+    } catch {
+    }
+  }
+};
+BrandTheme = __decorateClass([
+  Injectable2({ providedIn: "root" })
+], BrandTheme);
+
+// src/app/core/state/storefront-store.ts
+var StorefrontStore = class {
+  brandTheme = inject3(BrandTheme);
+  api = inject3(StorefrontApi);
+  business = signal2(null);
+  locationId = signal2("");
+  mode = signal2("delivery");
+  products = signal2([]);
+  heroProducts = signal2([]);
+  categories = signal2([]);
+  popularProducts = signal2([]);
+  popularError = signal2("");
+  deliveryMapping = signal2(null);
+  deliveryCharge = computed(() => this.mode() === "pickup" ? 0 : this.deliveryMapping()?.deliveryCharges ?? null);
+  orderTotal = computed(() => {
+    const fee = this.deliveryCharge();
+    return fee === null ? null : (this.cart()?.subtotal ?? 0) + fee;
+  });
+  catalogLoaded = signal2(false);
+  cart = signal2(null);
+  loading = signal2(false);
+  busy = signal2(false);
+  error = signal2("");
+  preview = signal2(false);
+  guestToken = signal2("");
+  sessionToken = signal2("");
+  deliveryAddress = signal2(null);
+  setDeliveryAddress(address) {
+    this.preview.set(false);
+    this.error.set("");
+    this.deliveryAddress.set(address);
+    this.mode.set("delivery");
+    try {
+      sessionStorage.setItem(
+        `ecommerce:${BUSINESS_CONFIG.shortCode}:delivery`,
+        JSON.stringify(address)
+      );
+    } catch {
+    }
+  }
+  locations = computed(
+    () => (this.business()?.businessLocations ?? []).filter((l) => l.published && !l.deleted)
+  );
+  location = computed(() => this.locations().find((l) => l.id === this.locationId()));
+  deliveryLocationId = computed(() => this.deliveryMapping()?.businessLocationId || "");
+  async useDelivery(refresh = false) {
+    const business = this.business();
+    const areaId = this.deliveryAddress()?.deliveryAreaId;
+    if (!business || !areaId) {
+      this.error.set("Choose a delivery area before browsing the delivery menu.");
+      return false;
+    }
+    this.loading.set(true);
+    this.error.set("");
+    try {
+      const mapping = await this.api.resolveBranch(business.id, areaId);
+      if (this.deliveryAddress()?.deliveryAreaId !== areaId) return false;
+      if (!mapping || mapping.id !== areaId || !mapping.businessLocationId || !Number.isFinite(mapping.deliveryCharges) || mapping.deliveryCharges < 0)
+        throw new Error("This delivery area is unavailable. Please select another area.");
+      this.deliveryMapping.set(mapping);
+      this.setDeliveryAddress({
+        ...this.deliveryAddress(),
+        area: mapping.areaName,
+        city: mapping.cityName
+      });
+      const id = mapping.businessLocationId;
+      if (this.locationId() === id && this.cart() && !this.preview()) {
+        this.mode.set("delivery");
+        if (refresh) await this.refreshCatalog();
+        return true;
+      }
+      await this.select("delivery", id);
+      return this.locationId() === id && !!this.cart();
+    } catch (e) {
+      this.deliveryMapping.set(null);
+      this.locationId.set("");
+      this.cart.set(null);
+      this.products.set([]);
+      this.popularProducts.set([]);
+      this.categories.set([]);
+      this.catalogLoaded.set(false);
+      this.guestToken.set("");
+      this.sessionToken.set("");
+      this.fail(e);
+      return false;
+    } finally {
+      this.loading.set(false);
+    }
+  }
+  storageKey() {
+    return `ecommerce:${BUSINESS_CONFIG.shortCode}:${this.locationId()}`;
+  }
+  async initialize() {
+    try {
+      const saved = sessionStorage.getItem(`ecommerce:${BUSINESS_CONFIG.shortCode}:delivery`);
+      if (saved) {
+        const address = JSON.parse(saved);
+        if (typeof address.city === "string" && typeof address.area === "string" && typeof address.deliveryAreaId === "string" && !!address.deliveryAreaId && (address.lat === null || typeof address.lat === "number") && (address.lng === null || typeof address.lng === "number"))
+          this.deliveryAddress.set(address);
+      }
+    } catch {
+    }
+    this.loading.set(true);
+    this.error.set("");
+    try {
+      const business = await this.api.business();
+      if (!business.published || business.deleted)
+        throw new Error("This business is not accepting online orders.");
+      this.business.set(business);
+      const heroBranch = business.businessLocations.find((l) => !l.deleted && l.published);
+      if (heroBranch) void this.api.products(business.id, heroBranch.id).then((products) => {
+        if (this.business()?.id === business.id) this.heroProducts.set(products);
+      }).catch(() => {
+      });
+      if (this.deliveryAddress()?.deliveryAreaId) await this.useDelivery();
+    } catch (e) {
+      this.fail(e);
+      if (!this.business()) this.brandTheme.unavailable();
+    } finally {
+      this.loading.set(false);
+    }
+  }
+  async select(mode, locationId) {
+    if (this.busy()) return;
+    this.mode.set(mode);
+    if (mode === "pickup") this.deliveryMapping.set(null);
+    this.locationId.set(locationId);
+    this.cart.set(null);
+    this.guestToken.set("");
+    this.sessionToken.set("");
+    this.products.set([]);
+    this.popularProducts.set([]);
+    this.popularError.set("");
+    this.categories.set([]);
+    this.catalogLoaded.set(false);
+    this.preview.set(false);
+    this.loading.set(true);
+    this.error.set("");
+    try {
+      const b = this.business().id;
+      const [products, categories] = await Promise.all([
+        this.api.products(b, locationId),
+        this.api.categories(b, locationId)
+      ]);
+      if (!Array.isArray(products) || !Array.isArray(categories))
+        throw new Error("The catalog response format needs to be confirmed with the API team.");
+      this.products.set(products);
+      this.categories.set(categories);
+      this.catalogLoaded.set(true);
+      void this.loadPopular(b, locationId);
+      let saved;
+      try {
+        saved = localStorage.getItem(this.storageKey() + ":guest") || void 0;
+      } catch {
+      }
+      const cart = await this.api.createCart(b, locationId, saved);
+      if (!cart.cartId || !cart.guestToken)
+        throw new Error("The cart response is missing its ID or guest token.");
+      this.guestToken.set(cart.guestToken);
+      this.cart.set(cart);
+      try {
+        localStorage.setItem(this.storageKey() + ":guest", cart.guestToken);
+      } catch {
+      }
+      try {
+        this.sessionToken.set(sessionStorage.getItem(this.storageKey() + ":session") || "");
+      } catch {
+      }
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+  async add(product, quantity, variant) {
+    if (this.preview()) {
+      this.error.set("Design preview only. Connect the live catalog to add items.");
+      return false;
+    }
+    if (this.busy() || !this.business() || !this.locationId()) return false;
+    this.busy.set(true);
+    this.error.set("");
+    try {
+      let cart = this.cart();
+      if (!cart) {
+        cart = await this.api.createCart(this.business().id, this.locationId());
+        if (!cart.cartId || !cart.guestToken)
+          throw new Error("Unable to start a new cart. Please try again.");
+        this.cart.set(cart);
+        this.guestToken.set(cart.guestToken);
+        try {
+          localStorage.setItem(this.storageKey() + ":guest", cart.guestToken);
+        } catch {
+        }
+      }
+      if (product.hasVariants && !variant) throw new Error("Choose a product option.");
+      const option = variant ? product.variants?.find((v) => v.ecommerceProductId === variant.ecommerceProductId) : void 0;
+      if (variant && (!option || option.isAvailable === false))
+        throw new Error("Choose an available product option.");
+      const limit = option?.maxOrderQuantity ?? product.maxOrderQuantity;
+      const id = option?.ecommerceProductId ?? product.id;
+      const existing = cart.items.find((item) => item.ecommerceProductId === id)?.quantity ?? 0;
+      if (!Number.isInteger(quantity) || quantity < 1 || product.isAvailable === false || limit != null && existing + quantity > limit)
+        throw new Error("This quantity is unavailable.");
+      await this.api.add(cart.cartId, this.guestToken(), id, quantity);
+      this.cart.set(await this.api.cart(cart.cartId, this.guestToken()));
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async refreshCatalog() {
+    const business = this.business();
+    const location = this.locationId();
+    if (!business || !location) return;
+    this.loading.set(true);
+    this.error.set("");
+    try {
+      const [products, categories] = await Promise.all([
+        this.api.products(business.id, location),
+        this.api.categories(business.id, location)
+      ]);
+      if (this.locationId() !== location) return;
+      if (!Array.isArray(products) || !Array.isArray(categories))
+        throw new Error("The catalog is unavailable. Please try again.");
+      this.products.set(products);
+      this.categories.set(categories);
+      this.catalogLoaded.set(true);
+      void this.loadPopular(business.id, location);
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+  async remove(id) {
+    const cart = this.cart();
+    if (!cart || this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.api.remove(cart.cartId, this.guestToken(), id);
+      this.cart.set(await this.api.cart(cart.cartId, this.guestToken()));
+      this.error.set("");
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async loadPopular(businessId, locationId) {
+    try {
+      const products = await this.api.popularProducts(businessId, locationId);
+      if (this.locationId() === locationId && !this.preview()) {
+        this.popularProducts.set(Array.isArray(products) ? products : []);
+        this.popularError.set("");
+      }
+    } catch {
+      if (this.locationId() === locationId)
+        this.popularError.set("Popular items are temporarily unavailable.");
+    }
+  }
+  saveSession(token) {
+    this.sessionToken.set(token);
+    try {
+      sessionStorage.setItem(this.storageKey() + ":session", token);
+    } catch {
+    }
+  }
+  completeOrder() {
+    this.cart.set(null);
+    this.guestToken.set("");
+    try {
+      localStorage.removeItem(this.storageKey() + ":guest");
+    } catch {
+    }
+  }
+  logout() {
+    this.sessionToken.set("");
+    try {
+      sessionStorage.removeItem(this.storageKey() + ":session");
+    } catch {
+    }
+  }
+  fail(e) {
+    this.error.set(
+      apiMessage(e) ?? (e instanceof HttpErrorResponse2 ? e.status === 401 ? "Your session could not be verified. Please reconnect and try again." : e.status === 0 ? "Unable to reach the service. Check the connection and API CORS configuration." : "We could not complete that request. Please try again." : e instanceof Error ? e.message : "Something went wrong. Please try again.")
+    );
+  }
+};
+StorefrontStore = __decorateClass([
+  Injectable3({ providedIn: "root" })
+], StorefrontStore);
+
+// tests/client-test-exports.ts
+import { FormControl, Validators as Validators3 } from "@angular/forms";
+
+// src/app/features/checkout/checkout.ts
+import { Component as Component2, computed as computed3, inject as inject5, signal as signal4 } from "@angular/core";
+import { FormBuilder as FormBuilder2, ReactiveFormsModule as ReactiveFormsModule2, Validators as Validators2 } from "@angular/forms";
+import { CurrencyPipe as CurrencyPipe2 } from "@angular/common";
+import { HttpErrorResponse as HttpErrorResponse4 } from "@angular/common/http";
+
+// src/app/features/tracking/order-tracking.ts
+import { HubConnectionBuilder, HttpTransportType, LogLevel } from "@microsoft/signalr";
+
+// src/app/core/api/tracking-error.ts
+import { HttpErrorResponse as HttpErrorResponse3 } from "@angular/common/http";
+import { TimeoutError } from "rxjs";
+function trackingError(error) {
+  if (error instanceof TimeoutError) return "Order tracking took too long. Please try again.";
+  if (error instanceof HttpErrorResponse3) {
+    if (error.status === 0) return "Unable to reach order tracking. Check your connection and try again.";
+    if (error.status >= 500) return "The order tracking service is temporarily unavailable. Please try again later.";
+    if (error.status === 429) return "Too many tracking requests. Please wait before trying again.";
+    if (error.status === 404) return apiMessage(error) ?? "No order matched those details. Check the order number and checkout mobile number.";
+    return apiMessage(error) ?? "The tracking request was rejected. Check your details and try again.";
+  }
+  return "The tracking service returned an unexpected response. Please try again later.";
+}
+
+// src/app/features/tracking/order-tracking.ts
+import {
+  afterNextRender,
+  Component,
+  computed as computed2,
+  inject as inject4,
+  input,
+  signal as signal3
+} from "@angular/core";
+import { CurrencyPipe, DatePipe } from "@angular/common";
+import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
+var OrderTracking = class {
+  initialOrderNumber = input("");
+  initialMobile = input("");
+  autoStart = input(false);
+  api = inject4(StorefrontApi);
+  fb = inject4(FormBuilder);
+  connection;
+  trackedOrderId;
+  sequence = 0;
+  disposed = false;
+  busy = signal3(false);
+  error = signal3("");
+  status = signal3(null);
+  autoUpdating = signal3(false);
+  connectionNotice = signal3("");
+  form = this.fb.nonNullable.group({
+    orderNumber: ["", Validators.required],
+    mobileNumber: ["", [Validators.required, Validators.pattern(/^03[0-9]{9}$/)]]
+  });
+  steps = computed2(() => [
+    "Pending",
+    "Confirmed",
+    "Processing",
+    this.status()?.orderStatus === "Ready" ? "Ready" : "OutForDelivery",
+    "Delivered"
+  ]);
+  stepIndex = computed2(() => this.steps().indexOf(this.status()?.orderStatus || ""));
+  constructor() {
+    afterNextRender(() => {
+      this.form.patchValue({
+        orderNumber: this.initialOrderNumber(),
+        mobileNumber: this.initialMobile()
+      });
+      if (this.autoStart() && this.form.valid) void this.track();
+    });
+  }
+  statusLabel(status) {
+    return status.replace(/([a-z])([A-Z])/g, "$1 $2");
+  }
+  async track() {
+    this.form.markAllAsTouched();
+    if (this.disposed || this.form.invalid || this.busy()) return;
+    const sequence = ++this.sequence;
+    this.busy.set(true);
+    const previous = this.connection;
+    this.connection = void 0;
+    this.autoUpdating.set(false);
+    const previousOrderId = this.trackedOrderId;
+    this.trackedOrderId = void 0;
+    if (previous) await this.stopConnection(previous, previousOrderId);
+    if (this.disposed || sequence !== this.sequence) return;
+    this.error.set("");
+    this.connectionNotice.set("");
+    const { orderNumber, mobileNumber } = this.form.getRawValue();
+    const credentials = { orderNumber: orderNumber.trim(), mobileNumber: mobileNumber.trim() };
+    this.status.set(null);
+    try {
+      const status = await this.api.tracking(credentials.orderNumber, credentials.mobileNumber);
+      if (this.disposed || sequence !== this.sequence) return;
+      this.status.set(status);
+      await this.connect(sequence, status.orderNumber, credentials.mobileNumber);
+    } catch (error) {
+      if (!this.disposed && sequence === this.sequence) this.error.set(trackingError(error));
+    } finally {
+      if (!this.disposed && sequence === this.sequence) this.busy.set(false);
+    }
+  }
+  async connect(sequence, orderNumber, mobileNumber) {
+    const connection = new HubConnectionBuilder().withUrl(`${environment.apiBaseUrl}/ecommerceService/ecommerce-order-hub`, {
+      transport: HttpTransportType.LongPolling,
+      withCredentials: false
+    }).configureLogging(LogLevel.None).withAutomaticReconnect([0, 2e3, 1e4, 3e4]).build();
+    this.connection = connection;
+    this.trackedOrderId = this.status()?.orderId;
+    const current = () => !this.disposed && sequence === this.sequence && this.connection === connection;
+    const join = () => connection.invoke("TrackOrder", orderNumber, mobileNumber);
+    connection.on("OrderTrackingUpdated", (payload) => {
+      if (!current()) return;
+      try {
+        const update = readTracking(payload);
+        if (update.orderNumber.toUpperCase() !== orderNumber.toUpperCase()) return;
+        this.status.set(update);
+        this.trackedOrderId = update.orderId ?? this.trackedOrderId;
+      } catch {
+      }
+    });
+    connection.onreconnecting(() => {
+      if (!current()) return;
+      this.autoUpdating.set(false);
+      this.connectionNotice.set("Reconnecting to live updates\u2026");
+    });
+    connection.onreconnected(async () => {
+      if (!current()) return;
+      try {
+        await join();
+        if (current()) {
+          this.autoUpdating.set(true);
+          this.connectionNotice.set("");
+        }
+      } catch {
+        if (current()) this.connectionNotice.set("Could not reconnect. Use Refresh tracking.");
+      }
+    });
+    connection.onclose(() => {
+      if (!current()) return;
+      this.autoUpdating.set(false);
+      this.connectionNotice.set("Live updates stopped. Use Refresh tracking.");
+    });
+    try {
+      await connection.start();
+      if (!current()) {
+        await connection.stop();
+        return;
+      }
+      await join();
+      if (current()) {
+        this.autoUpdating.set(true);
+        this.connectionNotice.set("");
+      }
+    } catch {
+      await connection.stop().catch(() => {
+      });
+      if (current()) {
+        this.autoUpdating.set(false);
+        this.connectionNotice.set("Live updates are unavailable. Use Refresh tracking.");
+      }
+    }
+  }
+  async stopConnection(connection, orderId) {
+    try {
+      if (orderId && connection.state === "Connected") await connection.invoke("StopTrackingOrder", orderId);
+    } catch {
+    } finally {
+      await connection.stop().catch(() => {
+      });
+    }
+  }
+  ngOnDestroy() {
+    this.disposed = true;
+    this.sequence++;
+    this.autoUpdating.set(false);
+    const connection = this.connection;
+    this.connection = void 0;
+    if (connection) void this.stopConnection(connection, this.trackedOrderId);
+  }
+};
+OrderTracking = __decorateClass([
+  Component({
+    selector: "app-order-tracking",
+    imports: [ReactiveFormsModule, CurrencyPipe, DatePipe],
+    template: `
+    <p class="muted">Use your order number and the mobile number entered at checkout.</p>
+    <form [formGroup]="form" (ngSubmit)="track()">
+      <label class="field"
+        >Order number<input
+          formControlName="orderNumber"
+          autocomplete="off"
+          placeholder="WEB-\u2026" /></label
+      ><label class="field"
+        >Checkout mobile number<input
+          type="tel"
+            inputmode="numeric"
+            minlength="11"
+            maxlength="11"
+            pattern="03[0-9]{9}"
+            [attr.aria-invalid]="form.controls.mobileNumber.touched && form.controls.mobileNumber.invalid"
+          formControlName="mobileNumber"
+          autocomplete="tel"
+          placeholder="03001234567" /></label
+      >@if (form.controls.mobileNumber.touched && form.controls.mobileNumber.invalid) {
+          <p class="form-error" role="alert">Enter an 11-digit mobile number starting with 03 (e.g. 03001234567).</p>
+        }
+      <button class="primary full" type="submit" [disabled]="busy()">
+        {{ busy() ? 'Checking order\u2026' : status() ? 'Refresh tracking' : 'Track order \u2197' }}
+      </button>
+    </form>
+    @if (error()) {
+      <p class="form-error" role="alert">{{ error() }}</p>
+    }
+    @if (status(); as order) {
+      <section class="tracking-result" aria-live="polite">
+        <div class="total-row">
+          <strong>{{ order.orderNumber }}</strong
+          ><span class="tracking-connection">{{
+            autoUpdating() ? '\u25CF Live updates' : 'Current status'
+          }}</span>
+        </div>
+        <h3>{{ statusLabel(order.orderStatus) }}</h3>
+        @if (order.orderStatus === 'Cancelled' || order.orderStatus === 'Rejected') {
+          <p class="notice">Please contact the restaurant for assistance with this order.</p>
+        } @else {
+          <ol class="tracking-steps">
+            @for (step of steps(); track step; let i = $index) {
+              <li [class.complete]="i <= stepIndex()">{{ statusLabel(step) }}</li>
+            }
+          </ol>
+        }
+        <div class="total-row">
+          <span>Payment</span><strong>{{ order.paymentStatus }}</strong>
+        </div>
+        <div class="total-row">
+          <span>Order total</span
+          ><strong>{{ order.totalAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+        </div>
+        @if (order.riderName) { <p>Rider: {{ order.riderName }}</p> }
+        @if (order.dispatchedAt) { <p>Dispatched {{ order.dispatchedAt | date: 'medium' }}</p> }
+        @if (order.deliveredAt) { <p>Delivered {{ order.deliveredAt | date: 'medium' }}</p> }
+        @if (order.lastUpdatedAt) {
+          <p class="muted">Updated {{ order.lastUpdatedAt | date: 'medium' }}</p>
+        }
+        @if (connectionNotice()) {
+          <p class="muted">{{ connectionNotice() }}</p>
+        }
+      </section>
+    }
+  `
+  })
+], OrderTracking);
+
+// src/app/features/checkout/checkout.ts
+var Checkout = class {
+  store = inject5(StorefrontStore);
+  fb = inject5(FormBuilder2);
+  pickup = this.store.mode() === "pickup";
+  deliveryCharge = computed3(
+    () => this.pickup ? 0 : this.store.deliveryMapping()?.deliveryCharges ?? null
+  );
+  busy = signal4(false);
+  uncertain = signal4(false);
+  error = signal4("");
+  order = signal4(null);
+  form = this.fb.nonNullable.group({
+    customerName: ["", [Validators2.required, Validators2.pattern(/\S/)]],
+    customerMobile: ["", [Validators2.required, Validators2.pattern(/^03[0-9]{9}$/)]],
+    customerEmail: ["", Validators2.email],
+    deliveryAddress: ["", this.pickup ? [] : [Validators2.required, Validators2.pattern(/\S/)]],
+    area: [this.store.deliveryAddress()?.area || "", this.pickup ? [] : [Validators2.required]],
+    city: [this.store.deliveryAddress()?.city || "", this.pickup ? [] : [Validators2.required]],
+    notes: [""],
+    paymentMethod: [this.pickup ? "pay-at-pickup" : "cod", [Validators2.required, Validators2.pattern(this.pickup ? /^(pay-at-pickup|card)$/ : /^(cod|card)$/)]]
+  });
+  paymentLabel() {
+    return this.form.controls.paymentMethod.value === "card" ? this.pickup ? "Pay by card at pickup" : "Card on delivery" : this.pickup ? "Pay cash at pickup" : "Cash on delivery";
+  }
+  async submit() {
+    this.form.markAllAsTouched();
+    if (this.form.invalid || this.busy() || this.uncertain() || !this.pickup && this.deliveryCharge() === null)
+      return;
+    const cart = this.store.cart();
+    if (!cart?.items?.length) return;
+    this.busy.set(true);
+    this.error.set("");
+    try {
+      const { paymentMethod, ...details } = this.form.getRawValue();
+      const request = buildCheckoutRequest(
+        { ...details, notes: paymentMethod === "card" ? [this.paymentLabel(), details.notes].filter(Boolean).join("\n") : details.notes },
+        cart.cartId,
+        this.pickup ? "pickup" : "delivery",
+        this.store.location(),
+        this.pickup ? null : this.store.deliveryMapping()
+      );
+      const placed = await this.store.api.checkout(
+        request,
+        this.store.guestToken(),
+        this.store.sessionToken()
+      );
+      this.order.set(placed);
+      this.store.completeOrder();
+    } catch (e) {
+      const rejected = e instanceof HttpErrorResponse4 && e.status >= 400 && e.status < 500;
+      if (rejected) {
+        this.error.set(apiMessage(e) ?? "The order was not accepted. Check your details and try again.");
+      } else {
+        this.uncertain.set(true);
+        this.error.set(
+          "We could not confirm the order. Please contact the restaurant before trying again to avoid a duplicate order."
+        );
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+};
+Checkout = __decorateClass([
+  Component2({
+    selector: "app-checkout",
+    imports: [ReactiveFormsModule2, CurrencyPipe2, OrderTracking],
+    template: `
+    @if (order(); as placed) {
+      <div class="empty-state" role="status">
+        <div class="success-mark">\u2713</div>
+        <h3>Thank you for your order!</h3>
+        <p>Order {{ placed.orderNumber }}</p>
+        <p>Payment: {{ paymentLabel() }}</p>
+        @if (pickup) {
+          <p>Collect from {{ store.location()?.name }}</p>
+          <p>{{ store.location()?.address }}</p>
+        }
+        <p>Status: {{ placed.orderStatus || placed.status || 'Pending' }}</p>
+      </div>
+      <app-order-tracking
+        [initialOrderNumber]="placed.orderNumber"
+        [initialMobile]="form.controls.customerMobile.value"
+        [autoStart]="true"
+      />
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <p class="muted">{{ pickup ? 'Pickup order' : 'Delivery order' }} \xB7 Guest checkout</p>
+        @if (pickup) {
+          <section class="pickup-summary">
+            <small>PICKUP FROM</small><strong>{{ store.location()?.name }}</strong>
+            <p>{{ store.location()?.address }}</p>
+          </section>
+        }
+        <label class="field"
+          >Full name<input formControlName="customerName" autocomplete="name"
+        /></label>
+        <label class="field"
+          >Mobile number<input
+            formControlName="customerMobile"
+            type="tel"
+            inputmode="numeric"
+            minlength="11"
+            maxlength="11"
+            pattern="03[0-9]{9}"
+            [attr.aria-invalid]="form.controls.customerMobile.touched && form.controls.customerMobile.invalid"
+            autocomplete="tel"
+            placeholder="03001234567"
+        /></label>
+        @if (form.controls.customerMobile.touched && form.controls.customerMobile.invalid) {
+          <p class="form-error" role="alert">Enter an 11-digit mobile number starting with 03 (e.g. 03001234567).</p>
+        }
+        <label class="field"
+          >Email (optional)<input formControlName="customerEmail" type="email" autocomplete="email"
+        /></label>
+        @if (!pickup) {
+          <label class="field"
+            >Delivery address<input formControlName="deliveryAddress" autocomplete="street-address"
+          /></label>
+          <div class="form-grid">
+            <label class="field">Area<input formControlName="area" readonly /></label
+            ><label class="field"
+              >City<input formControlName="city" autocomplete="address-level2" readonly
+            /></label>
+          </div>
+        }
+        <fieldset class="payment-options">
+          <legend>Payment method</legend>
+          <label class="payment-choice"
+            ><input
+              type="radio"
+              formControlName="paymentMethod"
+              [value]="pickup ? 'pay-at-pickup' : 'cod'"
+            /><span
+              ><strong>{{ pickup ? 'Pay cash at pickup' : 'Cash on delivery' }}</strong
+              ><small>{{
+                pickup
+                  ? 'Pay at the restaurant when you collect your order.'
+                  : 'Pay when your order arrives.'
+              }}</small></span
+            ></label
+          >
+          <label class="payment-choice">
+            <input type="radio" formControlName="paymentMethod" value="card" />
+            <span><strong>{{ pickup ? 'Pay by card at pickup' : 'Card on delivery' }}</strong>
+              <small>{{ pickup ? 'Pay by card when you collect your order.' : 'Pay by card when your order arrives.' }}</small>
+            </span>
+          </label>
+        </fieldset>
+        <label class="field"
+          >Order notes (optional)<textarea
+            formControlName="notes"
+            rows="2"
+            maxlength="500"
+          ></textarea>
+        </label>
+        <div class="total-row">
+          <span>Subtotal</span
+          ><strong>{{ store.cart()?.subtotal | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+        </div>
+        @if (pickup) {
+          <div class="total-row"><span>Delivery charges</span><strong>Rs. 0</strong></div>
+          <p class="muted">
+            You\u2019ll pay at pickup. Your order remains unpaid until the restaurant collects payment.
+          </p>
+        } @else {
+          <div class="total-row">
+            <span>Delivery charges</span>
+            <strong>{{ deliveryCharge() === null ? 'Unavailable' : (deliveryCharge() | currency: 'PKR' : 'Rs. ' : '1.0-2') }}</strong>
+          </div>
+        }
+        @if (store.orderTotal() !== null) {
+          <div class="total-row"><strong>Total amount</strong><strong>{{ store.orderTotal() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong></div>
+        }
+        @if (error()) {
+          <p class="form-error" role="alert">{{ error() }}</p>
+        }
+        <button
+          class="primary full"
+          type="submit"
+          [disabled]="
+            busy() ||
+            uncertain() ||
+            (!pickup && deliveryCharge() === null) ||
+            !store.cart()?.items?.length
+          "
+        >
+          {{
+            busy() ? 'Placing order\u2026' : pickup ? 'Place pickup order \u2197' : 'Place delivery order \u2197'
+          }}
+        </button>
+        @if (form.touched && form.invalid) {
+          <p class="form-error">
+            {{
+              pickup
+                ? 'Enter your name and a valid mobile number. Check your email if provided.'
+                : 'Enter your name, valid mobile number, delivery address, area and city.'
+            }}
+          </p>
+        }
+      </form>
+    }
+  `
+  })
+], Checkout);
+
+// tests/client-test-exports.ts
+import { FormBuilder as FormBuilder3 } from "@angular/forms";
+import { CurrencyPipe as CurrencyPipe3 } from "@angular/common";
+import { HttpErrorResponse as HttpErrorResponse5 } from "@angular/common/http";
+export {
+  BrandTheme,
+  Checkout,
+  CurrencyPipe3 as CurrencyPipe,
+  FormBuilder3 as FormBuilder,
+  FormControl,
+  HttpErrorResponse5 as HttpErrorResponse,
+  OrderTracking,
+  StorefrontApi,
+  StorefrontStore,
+  Validators3 as Validators,
+  trackingError
+};

@@ -1,0 +1,12 @@
+:root {
+  --brand-primary: #426247;
+  --brand-dark: #203c29;
+  --brand-accent: #e7b970;
+  --brand-surface: #f7f6f2;
+  --brand-logo: url('/branding/amg/logo.svg');
+  --hero-image: url('https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=1600&q=85');
+  --hero-image-1: var(--hero-image);
+  --hero-image-2: url('https://images.unsplash.com/photo-1645112411341-6c4fd023714a?auto=format&fit=crop&w=1600&q=85');
+  --hero-image-3: url('https://images.unsplash.com/photo-1579751626657-72bc17010498?auto=format&fit=crop&w=1600&q=85');
+  --brand-font: 'Segoe UI', sans-serif;
+}

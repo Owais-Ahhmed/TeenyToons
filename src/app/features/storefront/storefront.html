@@ -1,0 +1,462 @@
+<app-food-backdrop />
+<div class="announcement">GOOD FOOD. GREAT COMPANY. <span>Made fresh, just for you.</span></div>
+<header class="site-header">
+  <button class="location-button" (click)="panel.set('fulfillment')">
+    <span class="round-icon" aria-hidden="true"
+      ><svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+        <path
+          d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        />
+        <circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.6" /></svg
+    ></span>
+    <span class="location-copy">
+      <small>{{ store.mode() === 'pickup' ? 'PICKUP FROM' : 'DELIVERING TO' }}</small>
+      <span class="location-value"
+        ><strong>{{
+          (store.mode() === 'delivery' ? store.deliveryAddress()?.area : store.location()?.name) ||
+            'Choose your location'
+        }}</strong
+        ><svg
+          class="location-chevron"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="m6 9 6 6 6-6"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+      ></span>
+    </span>
+  </button>
+  <a
+    class="brand-logo"
+    appBusinessLogo
+    [businessLoaded]="!!store.business()"
+    [logo]="store.business()?.logo"
+    [businessName]="store.business()?.name || 'Your restaurant'"
+    [shortCode]="store.business()?.shortCode || config.shortCode"
+    href="/"
+  ></a>
+  <div class="header-actions">
+    <button class="text-button account-button" (click)="panel.set('tracking')">Track order</button>
+    <button class="text-button account-button" (click)="panel.set('account')">My orders</button
+    ><button class="cart-button" (click)="panel.set('cart')" aria-label="Open shopping cart">
+      Cart <span>{{ store.cart()?.itemCount || 0 }}</span>
+    </button>
+  </div>
+</header>
+<main>
+  <app-hero-slider
+    [products]="store.preview() ? store.heroProducts() : (store.catalogLoaded() ? store.products() : store.heroProducts())"
+    class="reveal"
+    [paused]="panel() !== null || selected() !== null"
+    (explore)="browse()"
+  />
+  <div class="service-strip reveal">
+    <span>✧ Freshly prepared</span><span>⌂ Delivery & pickup</span
+    ><span>♡ A little love in every bite</span>
+  </div>
+  @if (store.mode() === 'delivery' && store.deliveryAddress() && !store.locationId()) {
+    <p class="notice">
+      Delivery location saved: {{ store.deliveryAddress()!.area }},
+      {{ store.deliveryAddress()!.city }}.
+      {{
+        store.loading()
+          ? 'Finding your delivery branch…'
+          : 'Choose an available delivery area to continue.'
+      }}
+    </p>
+  }
+  @if (store.preview()) {
+    <div class="notice">
+      Design preview · Sample menu and temporary branding. Ordering is disabled.
+    </div>
+  }
+  @if (!store.preview() && store.business()) {
+    <button class="text-button" (click)="preview()">View restaurant design preview</button>
+  }
+  @if (store.error()) {
+    <div class="error-banner" role="alert">
+      <span>{{ store.error() }}</span>
+      <div>
+        <button (click)="store.initialize()">Retry connection</button>
+        @if (!store.preview()) {
+          <button (click)="preview()">View design preview</button>
+        }
+      </div>
+    </div>
+  }
+  <section id="menu" class="menu-section reveal">
+    @if (store.popularProducts().length && !store.preview() && !search()) {
+      <section class="popular-section" aria-label="Popular items">
+        <p class="eyebrow">CUSTOMER FAVOURITES</p>
+        <h2>Popular right now</h2>
+        <div class="popular-grid">
+          @for (p of store.popularProducts(); track p.id) {
+            <button class="popular-card" (click)="openProduct(p)">
+              @if (p.imageUrl) {
+                <img
+                  [appCatalogImage]="productImage(p.imageUrl)"
+                  [alt]="p.name"
+                  loading="lazy"
+                  decoding="async"
+                  width="480"
+                  height="360"
+                  (error)="imageError($event)"
+                />
+              }
+              <span
+                ><strong>{{ p.name }}</strong
+                ><small>{{ p.hasVariants ? 'From ' : '' }}{{ p.sellingPrice | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</small></span
+              ><span aria-hidden="true">↗</span>
+            </button>
+          }
+        </div>
+      </section>
+    }
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">SOMETHING FOR EVERY CRAVING</p>
+        <h2>Find your next favourite<span>.</span></h2>
+      </div>
+      <label class="search"
+        ><svg
+          class="search-icon"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.7" />
+          <path
+            d="m16 16 4 4"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+          /></svg
+        ><input
+          aria-label="Search menu"
+          placeholder="What are you craving?"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+      /></label>
+    </div>
+    <nav class="category-nav" aria-label="Menu categories">
+      <button [class.active]="category() === 'all'" (click)="category.set('all')">
+        All favourites
+      </button>
+      @for (c of store.categories(); track c.id) {
+        <button [class.active]="category() === c.id" (click)="category.set(c.id)">
+          {{ c.name }}
+        </button>
+      }
+    </nav>
+    @if (store.loading()) {
+      <div class="empty-state" role="status">Getting the kitchen ready…</div>
+    } @else if (visible().length) {
+      @for (section of categorySections(); track section.id; let sectionIndex = $index) {
+      <section class="category-products" [attr.aria-labelledby]="'category-heading-' + section.id">
+        <div class="category-banner" appReveal [attr.data-category]="section.id">
+          <h2 [id]="'category-heading-' + section.id">{{ section.name }}</h2>
+          @if (section.image; as image) {
+            <div class="category-banner-art" aria-hidden="true">
+              <img [appCatalogImage]="productImage(image, 480)" alt="" width="640" height="640" [imageImmediate]="sectionIndex === 0" decoding="async" (error)="imageError($event)" />
+            </div>
+          }
+        </div>
+      <div class="product-grid">
+        @for (p of section.products; track p.id; let i = $index) {
+          <article class="product-card" appReveal appProductImageMotion>
+            <button
+              class="product-image"
+              (click)="openProduct(p)"
+              [attr.aria-label]="'View ' + p.name"
+            >
+              @if (p.imageUrl) {
+                <img
+                  [appCatalogImage]="productImage(p.imageUrl)"
+                  [alt]="p.name"
+                  [imageImmediate]="sectionIndex === 0 && i < 4"
+                  decoding="async"
+                  width="480"
+                  height="360"
+                  (error)="imageError($event)"
+                />
+              } @else {
+                <span class="image-placeholder">Fresh from the kitchen</span>
+              }
+              @if (p.originalPrice && p.originalPrice > p.sellingPrice) {
+                <span class="food-badge">A LITTLE TREAT</span>
+              }
+            </button>
+            <div class="product-content">
+              <h3>
+                <button (click)="openProduct(p)">{{ p.name }}</button>
+              </h3>
+              <p>{{ p.description }}</p>
+              <div class="product-bottom">
+                <div>
+                  <strong>{{ p.hasVariants ? 'From ' : '' }}{{ p.sellingPrice | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+                  @if (p.originalPrice && p.originalPrice > p.sellingPrice) {
+                    <del>{{ p.originalPrice | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</del>
+                  }
+                </div>
+                <button
+                  class="add-button"
+                  (click)="openProduct(p)"
+                  [disabled]="p.isAvailable === false"
+                  [attr.aria-label]="'Choose ' + p.name"
+                >
+                  @if (p.isAvailable === false) {
+                    <span class="sr-only">Unavailable</span>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+                  } @else {
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+                  }
+                </button>
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+      </section>
+      }
+    } @else {
+      <div class="empty-state">
+        <h3>
+          {{
+            search()
+              ? 'No dishes found'
+              : store.catalogLoaded()
+                ? 'The menu is being prepared'
+                : 'Your table is almost ready'
+          }}
+        </h3>
+        <p>
+          {{
+            search()
+              ? 'Try another name or category.'
+              : store.catalogLoaded()
+                ? 'No menu items are available at this branch right now. Please check again shortly.'
+                : 'Choose your order type and location to discover the menu.'
+          }}
+        </p>
+        @if (!search() && store.catalogLoaded()) {
+          <button class="primary" (click)="store.refreshCatalog()">Refresh menu ↻</button>
+        } @else if (!search()) {
+          <button class="primary" (click)="panel.set('fulfillment')">Start your order ↗</button>
+        }
+      </div>
+    }
+  </section>
+  <section class="closing-banner" appReveal>
+    <span class="eyebrow">A GOOD DAY STARTS WITH GOOD FOOD</span>
+    <h2>Stay in. We’ll bring the flavour.</h2>
+    <button class="primary" (click)="browse()">Find your favourite ↗</button>
+  </section>
+</main>
+<footer>
+  <button class="text-button" (click)="panel.set('tracking')">Track your order</button>
+  <a
+    class="brand-logo"
+    href="/"
+    appBusinessLogo
+    [businessLoaded]="!!store.business()"
+    [logo]="store.business()?.logo"
+    [businessName]="store.business()?.name || 'Your restaurant'"
+    [shortCode]="store.business()?.shortCode || config.shortCode"
+  ></a>
+  <p>Freshly made. Happily shared.</p>
+  <button class="text-button" type="button" (click)="panel.set('account')">View my orders</button>
+  <span
+    >{{ store.business()?.name || 'Your restaurant' }} ·
+    {{ store.location()?.phone || 'Online ordering' }}</span
+  ><small>© 2026 {{ store.business()?.name || 'Restaurant' }}. All rights reserved.</small>
+</footer>
+@if (panel() === 'fulfillment') {
+  <app-modal title="How shall we serve you?" (dismiss)="panel.set(null)"
+    ><p class="muted">Your favourites, your way.</p>
+    <div class="segmented">
+      <button [class.active]="draftMode() === 'delivery'" (click)="changeFulfillment('delivery')">
+        Delivery</button
+      ><button [class.active]="draftMode() === 'pickup'" (click)="changeFulfillment('pickup')">
+        Pickup
+      </button>
+    </div>
+    @if (draftMode() === 'pickup') {
+      <app-theme-select
+        label="Choose your pickup branch"
+        placeholder="Select a branch"
+        [value]="draftLocation()"
+        [options]="pickupOptions()"
+        (valueChange)="draftLocation.set($event)"
+      />
+      @if (!store.locations().length) {
+        <p class="notice">Pickup branches are temporarily unavailable. Please try again shortly.</p>
+      }
+    } @else {
+      <app-delivery-location
+        [businessId]="store.business()?.id || ''"
+        [initial]="store.deliveryAddress()"
+        (selected)="deliverySelected($event)"
+      />
+    }
+    @if (draftMode() === 'pickup') {
+      <button
+        class="primary full"
+        (click)="choose()"
+        [disabled]="!draftLocation() || store.loading()"
+      >
+        Browse menu ↗
+      </button>
+    }
+  </app-modal>
+}
+@if (selected(); as p) {
+  <app-modal [title]="p.name" (dismiss)="selected.set(null)">
+    @if (p.imageUrl) {
+      <img class="detail-image" [src]="productImage(p.imageUrl, 960)" [alt]="p.name" decoding="async" />
+    }
+    <p class="detail-description">{{ p.description }}</p>
+    <strong class="detail-price">{{ selectedPrice() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+    <p class="muted">Prepared fresh when you order.</p>
+    @if (optionsLoading()) { <p class="muted" role="status">Loading product options…</p> }
+    @if (optionsError()) { <p class="form-error" role="alert">{{ optionsError() }}</p> }
+    @if (variants().length) {
+      <fieldset class="variant-options">
+        <legend>Choose your option</legend>
+        @for (variant of variants(); track variant.ecommerceProductId) {
+          <label class="variant-choice" [class.selected]="selectedVariant()?.ecommerceProductId === variant.ecommerceProductId">
+            <input type="radio" name="product-variant" [value]="variant.ecommerceProductId" [checked]="selectedVariant()?.ecommerceProductId === variant.ecommerceProductId" [disabled]="variant.isAvailable === false" (change)="selectedVariant.set(variant); quantity.set(1)" />
+            <span>{{ variant.name }}</span><strong>{{ variant.sellingPrice | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+          </label>
+        }
+      </fieldset>
+    }
+    @if (store.error()) { <p class="form-error" role="alert">{{ store.error() }}</p> }
+    <div class="detail-actions">
+      <div class="quantity">
+        <button
+          aria-label="Decrease quantity"
+          (click)="quantity.set(quantity() - 1)"
+          [disabled]="quantity() <= 1"
+        >
+          −</button
+        ><span>{{ quantity() }}</span
+        ><button
+          aria-label="Increase quantity"
+          (click)="quantity.set(quantity() + 1)"
+          [disabled]="quantity() >= (selectedVariant()?.maxOrderQuantity ?? p.maxOrderQuantity ?? 99)"
+        >
+          +
+        </button>
+      </div>
+      <button
+        class="primary"
+        (click)="add($event)"
+        [disabled]="store.busy() || addingFlight() || p.isAvailable === false || store.preview() || optionsLoading() || !!optionsError() || (p.hasVariants && !selectedVariant()) || selectedVariant()?.isAvailable === false"
+      >
+        {{ store.busy() ? 'Adding…' : store.preview() ? 'Preview only' : 'Add to cart ↗' }}
+      </button>
+    </div></app-modal
+  >
+}
+@if (panel() === 'cart') {
+  <app-modal [drawer]="true" title="Your Cart" (dismiss)="panel.set(null)">
+    @if (store.cart()?.items?.length) {
+      <div class="cart-body">
+      @for (item of store.cart()!.items; track item.id) {
+        @let product = cartProduct(item.ecommerceProductId);
+        <article class="cart-product">
+          @if (item.imageUrl || store.api.cartImages()[item.ecommerceProductId] || product?.imageUrl; as image) {
+            <img [src]="productImage(image, 320)" [alt]="item.productName" width="72" height="72" decoding="async" />
+          } @else { <span class="cart-product-placeholder" aria-hidden="true">✧</span> }
+          <div class="cart-product-info">
+            <strong>{{ item.productName }}</strong>
+            <span class="cart-product-price">{{ item.lineTotal | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</span>
+          </div>
+          <div class="cart-quantity" aria-label="Item quantity">
+            <button type="button" class="cart-remove" [attr.aria-label]="'Remove ' + item.productName" [disabled]="store.busy()" (click)="store.remove(item.id)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10v7m4-7v7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <strong aria-live="polite">{{ item.quantity }}</strong>
+            <button type="button" [attr.aria-label]="'Add one ' + item.productName" [disabled]="store.busy() || (!!product?.maxOrderQuantity && item.quantity >= product!.maxOrderQuantity!)" (click)="store.add({ id: item.ecommerceProductId, name: item.productName, slug: '', sellingPrice: item.unitPrice, maxOrderQuantity: product?.maxOrderQuantity }, 1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+          </div>
+        </article>
+      }
+      <button class="cart-add-more" type="button" (click)="addMoreItems()"><span aria-hidden="true">＋</span> Add more items</button>
+      @if (cartSuggestions().length) {
+        <section class="cart-suggestions" aria-label="Suggested items">
+          <div class="cart-suggestions-heading">
+            <h3>{{ store.popularProducts().length ? 'Popular with your order' : 'You may also like' }}</h3>
+            <div><button type="button" aria-label="Previous suggested items" (click)="scrollSuggestions(-1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14 6-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button><button type="button" aria-label="Next suggested items" (click)="scrollSuggestions(1)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m10 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button></div>
+          </div>
+          <div class="cart-suggestions-track">
+            @for (p of cartSuggestions(); track p.id) {
+              <article class="cart-suggestion">
+                <div class="cart-suggestion-image">
+                  <button type="button" [attr.aria-label]="'View ' + p.name" (click)="panel.set(null); openProduct(p)">
+                    @if (p.imageUrl) { <img [src]="productImage(p.imageUrl, 320)" [alt]="p.name" width="110" height="100" loading="lazy" decoding="async" /> }
+                    @else { <span aria-hidden="true">✧</span> }
+                  </button>
+                  <button class="suggestion-add" type="button" [attr.aria-label]="'Add ' + p.name + ' to cart'" [disabled]="store.busy()" (click)="quickAdd(p)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+                </div>
+                <strong>{{ p.hasVariants ? 'From ' : '' }}{{ p.sellingPrice | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong><small>{{ p.name }}</small>
+              </article>
+            }
+          </div>
+        </section>
+      }
+      <section class="cart-summary" aria-label="Order summary">
+        <div class="total-row"><span>Subtotal</span><strong>{{ store.cart()!.subtotal | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong></div>
+        <div class="total-row"><span>Delivery fee</span><strong>{{ store.deliveryCharge() === null ? 'Choose an area' : (store.deliveryCharge() | currency: 'PKR' : 'Rs. ' : '1.0-2') }}</strong></div>
+        @if (store.orderTotal() !== null) {
+          <div class="total-row cart-grand-total"><strong>Grand total</strong><strong>{{ store.orderTotal() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong></div>
+        }
+      </section>
+      @if (store.error()) { <p class="form-error" role="alert">{{ store.error() }}</p> }
+      </div>
+      <div class="cart-checkout"><button class="primary full" [disabled]="store.busy()" (click)="panel.set('checkout')">Checkout <span aria-hidden="true">→</span></button></div>
+    } @else {
+      <div class="empty-state">
+        <h3>A little empty, a lot of possibilities.</h3>
+        <p>Find something delicious on the menu.</p>
+        <button class="primary" (click)="panel.set(null); browse()">Explore the menu</button>
+      </div>
+    }
+  </app-modal>
+}
+@if (panel() === 'checkout') {
+  <app-modal
+    [title]="store.mode() === 'pickup' ? 'Complete your pickup order' : 'Almost at your doorstep'"
+    (dismiss)="panel.set(null)"
+    ><app-checkout
+  /></app-modal>
+}
+@if (panel() === 'account') {
+  <app-modal title="Your orders" (dismiss)="panel.set(null)"><app-account /></app-modal>
+}
+@if (panel() === 'tracking') {
+  <app-modal title="Track your order" (dismiss)="panel.set(null)"><app-order-tracking /></app-modal>
+}
+
+@if (store.cart()?.items?.length && !panel() && !selected()) {
+  <div class="floating-cart-wrap" appReveal>
+    <button class="floating-cart" type="button" aria-label="View cart" (click)="panel.set('cart')">
+      <span class="floating-cart-count">{{ store.cart()!.itemCount }}</span>
+      <strong>View Cart</strong>
+      <strong>{{ (store.orderTotal() ?? store.cart()!.subtotal) | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+      <span aria-hidden="true">→</span>
+    </button>
+  </div>
+}
