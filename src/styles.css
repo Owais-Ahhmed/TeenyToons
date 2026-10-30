@@ -1610,3 +1610,27 @@ dialog::-webkit-scrollbar-thumb:hover,
 dialog .modal-shell::-webkit-scrollbar-thumb:hover,
 dialog textarea::-webkit-scrollbar-thumb:hover { background: var(--brand-primary); }
 @media (prefers-reduced-motion: reduce) { dialog { scroll-behavior: auto; } }
+
+.order-status-toast {
+  position: fixed;
+  inset: max(20px, env(safe-area-inset-top)) 20px auto auto;
+  margin: 0;
+  width: min(420px, calc(100vw - 40px));
+  padding: 18px;
+  border: 1px solid var(--brand-primary);
+  border-radius: 14px;
+  background: var(--brand-surface, white);
+  color: var(--brand-dark);
+  box-shadow: 0 8px 32px #0003;
+}
+.order-status-toast:popover-open { display: flex; align-items: flex-start; gap: 16px; }
+.order-status-toast > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.order-status-toast strong { font-size: 14px; }
+.order-status-toast p { margin: 8px 0 0; font-size: 14px; }
+.order-status-toast button { flex-shrink: 0; width: 36px; height: 36px; font-size: 24px; cursor: pointer; border-radius: 50%; }
+.order-status-toast button:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+
+.recent-orders { margin: 16px 0 20px; padding: 14px; border: 1px solid var(--brand-primary); border-radius: 12px; }
+.recent-orders p { margin: 0 0 8px; font-size: 12px; }
+.recent-orders button { display: block; padding: 8px 0; overflow-wrap: anywhere; text-align: left; }
+.copy-order-number { padding: 0 0 12px; margin-right: 12px; }

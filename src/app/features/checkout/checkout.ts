@@ -1,3 +1,5 @@
+import { saveRecentOrder } from '../tracking/recent-orders';
+import { BUSINESS_CONFIG } from '../../config/business.config';
 import { apiMessage } from '../../core/api/api-message';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -202,6 +204,7 @@ export class Checkout {
         this.store.guestToken(),
         this.store.sessionToken(),
       );
+      saveRecentOrder(BUSINESS_CONFIG.shortCode, placed.orderNumber);
       this.order.set(placed);
       this.store.completeOrder();
     } catch (e) {

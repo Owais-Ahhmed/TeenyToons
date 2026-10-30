@@ -37,13 +37,13 @@ test('guest checkout omits an absent customer session header', async () => {
   const f = fixture(); await f.api.checkout({cartId:'cart',orderType:'Delivery'}, 'test-guest');
   assert.equal(f.calls[0].options.headers.has('X-Customer-Session'), false);
 });
-test('order history sends only the customer header and scopes business/branch', async () => {
-  const f = fixture(); f.respond({ orders: [] }); await f.api.orders('business', 'branch', 'test-session');
+test('order history sends only businessId and the customer session header', async () => {
+  const f = fixture(); f.respond({ orders: [] }); await f.api.orders('business', 'test-session');
   const {options} = f.calls[0];
   assert.equal(options.headers.get('X-Customer-Session'), 'test-session');
   assert.equal(options.headers.has('X-Guest-Token'), false);
   assert.equal(options.params.get('businessId'), 'business');
-  assert.equal(options.params.get('businessLocationId'), 'branch');
+  assert.deepEqual(options.params.keys(), ['businessId']);
 });
 test('cart mutations send ecommerce ID and quantity without client prices', async () => {
   const f = fixture(); await f.api.add('cart','guest','ecommerce-id',2);
@@ -184,3 +184,15 @@ test('card on delivery is shown and forwarded with the mapped delivery area',asy
  assert.equal(checkout.paymentLabel(),'Card on delivery');await checkout.submit();assert.equal(request.notes,'Card on delivery');assert.equal(request.deliveryAreaId,'area');
 });
 
+
+test('tracking toast persists until dismissed or replaced by a new status change',()=>{
+ const state=value=>{const f=()=>value;f.set=v=>{value=v;};return f;};
+ const tracker=Object.create(OrderTracking.prototype);tracker.status=state(null);tracker.statusToast=state(null);
+ const initial={orderNumber:'TEST',orderStatus:'Pending'};tracker.acceptStatus(initial);assert.equal(tracker.statusToast(),null);
+ const confirmed={...initial,orderStatus:'Confirmed'};tracker.acceptStatus(confirmed);assert.equal(tracker.statusToast(),confirmed);
+ tracker.acceptStatus({...confirmed,paymentStatus:'Paid'});assert.equal(tracker.statusToast(),confirmed);
+ tracker.statusToast.set(null);tracker.acceptStatus(confirmed);assert.equal(tracker.statusToast(),null);
+ const ready={...initial,orderStatus:'Ready'};tracker.acceptStatus(ready);assert.equal(tracker.statusToast(),ready);
+ const delivered={...initial,orderStatus:'Delivered'};tracker.acceptStatus(delivered);assert.equal(tracker.statusToast(),delivered);
+ assert.equal(tracker.status(),delivered);
+});

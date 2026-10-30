@@ -1,3 +1,4 @@
+import { readRecentOrders } from '../tracking/recent-orders';
 import { CatalogImage } from '../../shared/components/catalog-image';
 import { afterNextRender, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
@@ -108,7 +109,7 @@ export class Storefront {
   constructor() {
     afterNextRender(() => {
       void this.store.initialize().then(() => {
-        if (this.store.business()) this.panel.set('fulfillment');
+        if (this.store.business()) this.panel.set(readRecentOrders(BUSINESS_CONFIG.shortCode).length ? 'tracking' : 'fulfillment');
       });
       const context = gsap.context(() => {
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches)

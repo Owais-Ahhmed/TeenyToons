@@ -21,8 +21,10 @@ var environment = {
 
 // src/app/config/business.config.ts
 var BUSINESS_CONFIG = {
-  shortCode: "TGH"
-  // Delivery branches and fees are resolved from the public delivery-area API.
+  shortCode: "TGH",
+  // Required for delivery until the backend provides delivery-area routing.
+  deliveryLocationId: "",
+  deliveryCharge: null
 };
 
 // src/app/features/checkout/checkout-request.ts
@@ -217,10 +219,10 @@ var StorefrontApi = class {
   verifyOtp(body) {
     return this.post("EcommerceCustomer/verify-otp", body);
   }
-  async orders(b, l, token) {
+  async orders(b, token) {
     const response = await this.get(
       "EcommerceCustomer/my-orders",
-      this.scope(b, l),
+      new HttpParams().set("businessId", b),
       new HttpHeaders({ "X-Customer-Session": token })
     );
     return Array.isArray(response) ? response : response.orders;
@@ -644,6 +646,37 @@ StorefrontStore = __decorateClass([
 // tests/client-test-exports.ts
 import { FormControl, Validators as Validators3 } from "@angular/forms";
 
+// src/app/features/tracking/recent-orders.ts
+var ORDER_RETENTION_MS = 150 * 60 * 1e3;
+var recentOrdersKey = (businessCode) => `ecommerce:${businessCode}:recent-orders`;
+function readRecentOrders(code, now = Date.now()) {
+  try {
+    const key = recentOrdersKey(code);
+    const raw = localStorage.getItem(key);
+    const value = JSON.parse(raw || "[]");
+    const orders = Array.isArray(value) ? value.filter((row) => !!row && typeof row.orderNumber === "string" && !!row.orderNumber.trim() && typeof row.expiresAt === "number" && Number.isFinite(row.expiresAt) && row.expiresAt > now && row.expiresAt <= now + ORDER_RETENTION_MS) : [];
+    if (orders.length) {
+      const cleaned = JSON.stringify(orders);
+      if (cleaned !== raw) localStorage.setItem(key, cleaned);
+    } else if (raw !== null) localStorage.removeItem(key);
+    return orders;
+  } catch {
+    return [];
+  }
+}
+function saveRecentOrder(code, orderNumber, now = Date.now()) {
+  if (!orderNumber.trim()) return;
+  try {
+    const orders = readRecentOrders(code, now);
+    if (orders.some((order) => order.orderNumber === orderNumber)) return;
+    localStorage.setItem(recentOrdersKey(code), JSON.stringify([
+      { orderNumber, expiresAt: now + ORDER_RETENTION_MS },
+      ...orders
+    ]));
+  } catch {
+  }
+}
+
 // src/app/features/checkout/checkout.ts
 import { Component as Component2, computed as computed3, inject as inject5, signal as signal4 } from "@angular/core";
 import { FormBuilder as FormBuilder2, ReactiveFormsModule as ReactiveFormsModule2, Validators as Validators2 } from "@angular/forms";
@@ -673,9 +706,11 @@ import {
   afterNextRender,
   Component,
   computed as computed2,
+  effect,
   inject as inject4,
   input,
-  signal as signal3
+  signal as signal3,
+  viewChild
 } from "@angular/core";
 import { CurrencyPipe, DatePipe } from "@angular/common";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
@@ -689,9 +724,19 @@ var OrderTracking = class {
   trackedOrderId;
   sequence = 0;
   disposed = false;
+  recentOrders = signal3([]);
+  copyMessage = signal3("");
+  expiryTimer;
+  storageListener = (event) => {
+    if (event.key === recentOrdersKey(BUSINESS_CONFIG.shortCode) || event.key === null) this.loadRecentOrders();
+  };
   busy = signal3(false);
   error = signal3("");
   status = signal3(null);
+  statusToast = signal3(null);
+  toastElement = viewChild("toastElement");
+  lastStatus;
+  trackingKey = "";
   autoUpdating = signal3(false);
   connectionNotice = signal3("");
   form = this.fb.nonNullable.group({
@@ -707,9 +752,15 @@ var OrderTracking = class {
   ]);
   stepIndex = computed2(() => this.steps().indexOf(this.status()?.orderStatus || ""));
   constructor() {
+    effect(() => {
+      const element = this.toastElement()?.nativeElement;
+      if (element && this.statusToast() && !element.matches(":popover-open")) element.showPopover();
+    });
     afterNextRender(() => {
+      this.loadRecentOrders();
+      window.addEventListener("storage", this.storageListener);
       this.form.patchValue({
-        orderNumber: this.initialOrderNumber(),
+        orderNumber: this.initialOrderNumber() || this.recentOrders()[0]?.orderNumber || "",
         mobileNumber: this.initialMobile()
       });
       if (this.autoStart() && this.form.valid) void this.track();
@@ -718,10 +769,40 @@ var OrderTracking = class {
   statusLabel(status) {
     return status.replace(/([a-z])([A-Z])/g, "$1 $2");
   }
+  loadRecentOrders() {
+    clearTimeout(this.expiryTimer);
+    const orders = readRecentOrders(BUSINESS_CONFIG.shortCode);
+    this.recentOrders.set(orders);
+    if (orders.length) this.expiryTimer = setTimeout(
+      () => this.loadRecentOrders(),
+      Math.max(1, Math.min(...orders.map((order) => order.expiresAt)) - Date.now())
+    );
+  }
+  selectRecentOrder(orderNumber) {
+    this.form.controls.orderNumber.setValue(orderNumber);
+    this.copyMessage.set("");
+  }
+  async copyOrderNumber() {
+    const orderNumber = this.form.controls.orderNumber.value.trim();
+    if (!orderNumber) return;
+    try {
+      await navigator.clipboard.writeText(orderNumber);
+      if (!this.disposed) this.copyMessage.set("Order number copied.");
+    } catch {
+      if (!this.disposed) this.copyMessage.set("Unable to copy. Select the order number above to copy it manually.");
+    }
+  }
   async track() {
     this.form.markAllAsTouched();
     if (this.disposed || this.form.invalid || this.busy()) return;
     const sequence = ++this.sequence;
+    const values = this.form.getRawValue();
+    const key = JSON.stringify([values.orderNumber.trim().toUpperCase(), values.mobileNumber.trim()]);
+    if (key !== this.trackingKey) {
+      this.lastStatus = void 0;
+      this.statusToast.set(null);
+      this.trackingKey = key;
+    }
     this.busy.set(true);
     const previous = this.connection;
     this.connection = void 0;
@@ -738,13 +819,18 @@ var OrderTracking = class {
     try {
       const status = await this.api.tracking(credentials.orderNumber, credentials.mobileNumber);
       if (this.disposed || sequence !== this.sequence) return;
-      this.status.set(status);
+      this.acceptStatus(status);
       await this.connect(sequence, status.orderNumber, credentials.mobileNumber);
     } catch (error) {
       if (!this.disposed && sequence === this.sequence) this.error.set(trackingError(error));
     } finally {
       if (!this.disposed && sequence === this.sequence) this.busy.set(false);
     }
+  }
+  acceptStatus(update) {
+    if (this.lastStatus && this.lastStatus.orderNumber.toUpperCase() === update.orderNumber.toUpperCase() && this.lastStatus.orderStatus !== update.orderStatus) this.statusToast.set(update);
+    this.lastStatus = update;
+    this.status.set(update);
   }
   async connect(sequence, orderNumber, mobileNumber) {
     const connection = new HubConnectionBuilder().withUrl(`${environment.apiBaseUrl}/ecommerceService/ecommerce-order-hub`, {
@@ -760,7 +846,7 @@ var OrderTracking = class {
       try {
         const update = readTracking(payload);
         if (update.orderNumber.toUpperCase() !== orderNumber.toUpperCase()) return;
-        this.status.set(update);
+        this.acceptStatus(update);
         this.trackedOrderId = update.orderId ?? this.trackedOrderId;
       } catch {
       }
@@ -817,6 +903,8 @@ var OrderTracking = class {
     }
   }
   ngOnDestroy() {
+    clearTimeout(this.expiryTimer);
+    window.removeEventListener("storage", this.storageListener);
     this.disposed = true;
     this.sequence++;
     this.autoUpdating.set(false);
@@ -830,14 +918,30 @@ OrderTracking = __decorateClass([
     selector: "app-order-tracking",
     imports: [ReactiveFormsModule, CurrencyPipe, DatePipe],
     template: `
+    @if (statusToast(); as toast) {
+      <div #toastElement popover="manual" class="order-status-toast" role="status" aria-live="polite" aria-atomic="true">
+        <div><strong>Order {{ toast.orderNumber }}</strong><p>Status changed to {{ statusLabel(toast.orderStatus) }}</p></div>
+        <button type="button" aria-label="Dismiss order status notification" (click)="statusToast.set(null)">\xD7</button>
+      </div>
+    }
     <p class="muted">Use your order number and the mobile number entered at checkout.</p>
+    @if (recentOrders().length) {
+      <section class="recent-orders" aria-label="Recently placed orders">
+        <p>Your recent orders \xB7 saved for 150 minutes after checkout</p>
+        @for (recent of recentOrders(); track recent.orderNumber) {
+          <button type="button" class="text-button" (click)="selectRecentOrder(recent.orderNumber)">{{ recent.orderNumber }}</button>
+        }
+      </section>
+    }
     <form [formGroup]="form" (ngSubmit)="track()">
       <label class="field"
         >Order number<input
           formControlName="orderNumber"
           autocomplete="off"
           placeholder="WEB-\u2026" /></label
-      ><label class="field"
+      ><button type="button" class="text-button copy-order-number" [disabled]="!form.controls.orderNumber.value.trim()" (click)="copyOrderNumber()">Copy order number</button>
+      <span class="muted" role="status">{{ copyMessage() }}</span>
+      <label class="field"
         >Checkout mobile number<input
           type="tel"
             inputmode="numeric"
@@ -945,6 +1049,7 @@ var Checkout = class {
         this.store.guestToken(),
         this.store.sessionToken()
       );
+      saveRecentOrder(BUSINESS_CONFIG.shortCode, placed.orderNumber);
       this.order.set(placed);
       this.store.completeOrder();
     } catch (e) {

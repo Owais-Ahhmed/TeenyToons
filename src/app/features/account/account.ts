@@ -154,7 +154,6 @@ export class Account implements OnDestroy {
     try {
       const result = await this.store.api.orders(
         this.store.business()!.id,
-        this.store.locationId(),
         this.store.sessionToken(),
       );
       if (!Array.isArray(result)) throw new Error();

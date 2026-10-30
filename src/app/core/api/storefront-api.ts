@@ -168,10 +168,10 @@ export class StorefrontApi {
   }) {
     return this.post<CustomerSession>('EcommerceCustomer/verify-otp', body);
   }
-  async orders(b: string, l: string, token: string) {
+  async orders(b: string, token: string) {
     const response = await this.get<Order[] | { orders: Order[] }>(
       'EcommerceCustomer/my-orders',
-      this.scope(b, l),
+      new HttpParams().set('businessId', b),
       new HttpHeaders({ 'X-Customer-Session': token }),
     );
     return Array.isArray(response) ? response : response.orders;
