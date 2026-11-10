@@ -4,6 +4,26 @@
 @import './styles/theme.css';
 @import './styles/brand-tokens.css';
 
+@font-face {
+  font-family: 'Changa One';
+  src: url('/fonts/ChangaOne-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Changa One';
+  src: url('/fonts/ChangaOne-Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --client-brand-font: 'Changa One', sans-serif;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -15,7 +35,9 @@ body {
   background: #fff;
   color: #242b24;
   font-family: var(--brand-font);
-  font-size: 15px;
+  font-size: 16px;
+  letter-spacing: 0.012em;
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
 }
 button,
@@ -218,7 +240,7 @@ main {
   color: #ecce9a;
 }
 .hero h1 {
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
   font-weight: 400;
   font-size: clamp(40px, 4.7vw, 70px);
   line-height: 1.06;
@@ -272,7 +294,7 @@ main {
   outline-offset: -8px;
 }
 .hero-stamp b {
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
   font-size: 22px;
   letter-spacing: 0;
 }
@@ -296,7 +318,7 @@ main {
   gap: 25px;
 }
 .section-heading h2 {
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
   font-size: clamp(28px, 3vw, 42px);
   font-weight: 400;
   letter-spacing: -1px;
@@ -329,17 +351,42 @@ main {
   display: flex;
   gap: 10px;
   overflow: auto;
+  position: sticky;
+  top: 106px;
+  z-index: 9;
   margin: 28px 0;
-  padding-bottom: 10px;
+  padding: 12px 0 10px;
+  background: color-mix(in srgb, #fff 94%, var(--brand-surface));
+  box-shadow: 0 8px 16px -16px #14230f66;
   scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--brand-primary) 70%, var(--brand-surface)) transparent;
+  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.category-nav::-webkit-scrollbar {
+  height: 7px;
+}
+.category-nav::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--brand-surface) 78%, transparent);
+  border-radius: 999px;
+}
+.category-nav::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--brand-primary) 70%, var(--brand-surface));
+  border-radius: 999px;
+}
+.category-nav::-webkit-scrollbar-thumb:hover {
+  background: var(--brand-primary);
 }
 .category-nav button {
   white-space: nowrap;
+  scroll-snap-align: start;
   border-radius: 30px;
   background: var(--brand-surface);
   color: #687160;
   padding: 12px 23px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 400;
   border: 1px solid transparent;
 }
 .category-nav button.active {
@@ -380,7 +427,7 @@ main {
 }
 .image-placeholder {
   color: #606958;
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
 }
 .food-badge {
   position: absolute;
@@ -399,7 +446,7 @@ main {
 .product-content h3 button {
   text-align: left;
   background: transparent;
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 650;
   padding: 0;
 }
@@ -447,7 +494,7 @@ del {
   padding: 48px 20px;
 }
 .closing-banner h2 {
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
   font-size: 32px;
   font-weight: 400;
   margin: 15px 0 23px;
@@ -468,7 +515,7 @@ footer .brand-logo {
   height: 66px;
 }
 footer p {
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
   color: var(--brand-dark);
   font-size: 18px;
 }
@@ -511,7 +558,7 @@ footer small {
   color: #78816f;
 }
 .empty-state h3 {
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
   font-size: 26px;
   color: var(--brand-dark);
   font-weight: 400;
@@ -547,7 +594,7 @@ dialog::backdrop {
   margin-bottom: 15px;
 }
 .modal-shell h2 {
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
   font-weight: 400;
   font-size: 27px;
 }
@@ -819,10 +866,12 @@ dialog::backdrop {
   .category-nav {
     margin: 20px 0 12px;
     gap: 8px;
+    top: 85px;
+    padding: 10px 0 9px;
   }
   .category-nav button {
     padding: 10px 17px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .product-grid {
     gap: 12px;
@@ -1190,7 +1239,7 @@ app-theme-select {
   color: #fff;
   display: grid;
   place-items: center;
-  font-family: Georgia, serif;
+  font-family: var(--brand-font);
   font-size: 26px;
   border: 3px solid #fff;
   box-shadow: 0 6px 22px #203c2933;
@@ -1294,7 +1343,7 @@ app-theme-select {
 }
 .brand-fallback strong {
   font:
-    italic 28px Georgia,
+    italic 28px var(--brand-font),
     serif;
   letter-spacing: 1px;
 }
@@ -1387,7 +1436,7 @@ app-theme-select {
 }
 .popular-section h2 {
   font:
-    400 29px Georgia,
+    400 29px var(--brand-font),
     serif;
   color: var(--brand-dark);
   margin: 10px 0 18px;
@@ -1435,7 +1484,7 @@ app-theme-select {
 }
 .tracking-result h3 {
   font:
-    400 28px Georgia,
+    400 28px var(--brand-font),
     serif;
   color: var(--brand-dark);
   margin: 20px 0;
@@ -1529,7 +1578,7 @@ dialog.drawer .modal-shell > header, .cart-checkout { flex-shrink: 0; }
 .category-products { margin-top: 28px; margin-bottom: 60px; }
 .category-banner { position: relative; isolation: isolate; display: flex; align-items: center; min-height: clamp(190px, 26vw, 350px); margin-bottom: 26px; padding: 40px 8%; overflow: hidden; border-radius: 36px; color: #fff; background: var(--category-banner-background, radial-gradient(ellipse at 15% 120%, #ffffff13, transparent 65%), linear-gradient(120deg, var(--brand-dark), var(--brand-primary))); }
 .category-banner::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .12; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' opacity='.6' d='M0 0h180v180H0z'/%3E%3C/svg%3E"); }
-.category-banner h2 { position: relative; z-index: 1; max-width: 59%; margin: 0; font-family: var(--category-banner-font, Georgia, serif); font-weight: 600; font-size: clamp(30px, 5.7vw, 80px); line-height: 1.08; letter-spacing: -0.045em; text-wrap: balance; color: inherit; }
+.category-banner h2 { position: relative; z-index: 1; max-width: 59%; margin: 0; font-family: var(--category-banner-font, var(--brand-font)); font-weight: 600; font-size: clamp(30px, 5.7vw, 80px); line-height: 1.08; letter-spacing: -0.045em; text-wrap: balance; color: inherit; }
 .category-banner-art { position: absolute; width: 39%; aspect-ratio: 1; right: 1.8%; top: 6%; border: 3px solid #fff; border-radius: 50%; overflow: hidden; background: var(--brand-surface); }
 .category-banner-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 @media (max-width: 600px) {
@@ -1634,3 +1683,53 @@ dialog textarea::-webkit-scrollbar-thumb:hover { background: var(--brand-primary
 .recent-orders p { margin: 0 0 8px; font-size: 12px; }
 .recent-orders button { display: block; padding: 8px 0; overflow-wrap: anywhere; text-align: left; }
 .copy-order-number { padding: 0 0 12px; margin-right: 12px; }
+
+/* Keep the storefront comfortable to read across desktop and mobile. */
+.announcement { font-size: 11px; }
+.location-button small { font-size: 10px; }
+.location-button strong { font-size: 13px; }
+.service-strip { font-size: 13px; }
+.eyebrow { font-size: 11px; }
+.hero-copy > p:not(.eyebrow) { font-size: 15px; }
+.primary { font-size: 14px; }
+.search input { font-size: 13px; }
+.product-content > p { font-size: 12px; }
+.notice, .error-banner { font-size: 13px; }
+.field { font-size: 13px; }
+.muted { font-size: 13px; }
+.detail-description { font-size: 14px; }
+.cart-line, .total-row { font-size: 14px; }
+.form-error { font-size: 13px; }
+footer { font-size: 13px; }
+
+@media (max-width: 640px) {
+  .announcement { font-size: 9px; }
+  .location-button small { font-size: 9px; }
+  .location-button strong { font-size: 11px; }
+  .hero-copy > p:not(.eyebrow) { font-size: 13px; }
+  .service-strip { font-size: 10px; }
+  .eyebrow { font-size: 9px; }
+  .primary { font-size: 13px; }
+  .product-content h3 button { font-size: 17px; }
+  .product-content > p { font-size: 11px; }
+  .product-bottom strong { font-size: 13px; }
+  .notice, .error-banner { font-size: 13px; }
+  .field { font-size: 13px; }
+  .muted { font-size: 13px; }
+  .detail-description { font-size: 14px; }
+  .cart-line, .total-row { font-size: 14px; }
+}
+
+/* Changa One is naturally expressive; keep UI labels lighter and airy. */
+.product-content h3 button,
+.product-bottom strong,
+.primary,
+.text-button,
+.cart-button,
+.segmented button,
+.payment-choice strong,
+.cart-product-info strong,
+.cart-suggestions-heading h3 {
+  font-weight: 400;
+  letter-spacing: 0.018em;
+}
