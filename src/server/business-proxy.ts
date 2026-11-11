@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, json } from 'express';
 import { environment } from '../environments/environment';
 import { BUSINESS_CONFIG } from '../app/config/business.config';
 import { loginWithCredentials } from './business-auth';
@@ -150,6 +150,34 @@ businessProxy.get('/business', async (req, res) => {
         /* The primary business lookup still works if city enrichment is unavailable. */
       }
     }
+    const cityNames = new Map<string, string>();
+    const cityIds: string[] = [...new Set<string>(
+      (data.businessLocations ?? [])
+        .map((location: Record<string, unknown>) => location['city'])
+        .filter((city: unknown): city is string => typeof city === 'string' && /^[0-9a-f-]{36}$/i.test(city)),
+    )];
+    await Promise.all(cityIds.map(async (cityId) => {
+      try {
+        const cityResponse = await fetch(
+          `${environment.apiBaseUrl}/setupService/City/get-city-by-id`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${await authToken()}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ id: cityId }),
+            signal: AbortSignal.timeout(8000),
+          },
+        );
+        if (!cityResponse.ok) return;
+        const cityData = await cityResponse.json();
+        const name = cityData?.city?.name || cityData?.name || cityData?.cityName;
+        if (typeof name === 'string' && name.trim()) cityNames.set(cityId, name.trim());
+      } catch {
+        /* A missing city name should not prevent the storefront from loading. */
+      }
+    }));
     // Expose only the public storefront fields, not tax or audit records.
     res.json({
       id: data.id,
@@ -166,6 +194,10 @@ businessProxy.get('/business', async (req, res) => {
         city:
           locationCities.get(String(l['id'])) ||
           (typeof l['city'] === 'string' && !/^[0-9a-f-]{36}$/i.test(l['city']) ? l['city'] : ''),
+        cityName:
+          cityNames.get(String(l['city'])) ||
+          locationCities.get(String(l['id'])) ||
+          (typeof l['city'] === 'string' && !/^[0-9a-f-]{36}$/i.test(l['city']) ? l['city'] : undefined),
         published: l['published'],
         deleted: l['deleted'],
       })),
@@ -174,6 +206,40 @@ businessProxy.get('/business', async (req, res) => {
     res
       .status(503)
       .json({ message: 'Business lookup is unavailable. Check server authentication settings.' });
+  }
+});
+
+// Product synchronization is an admin-only maintenance endpoint. Keep the
+// admin credential/token on the SSR server and expose only this narrow action
+// to the public storefront.
+businessProxy.post('/sync-products', json({ limit: '2kb' }), async (req, res) => {
+  const body = req.body as Record<string, unknown> | undefined;
+  const businessId = typeof body?.['businessId'] === 'string' ? body['businessId'] : '';
+  const businessLocationId = typeof body?.['businessLocationId'] === 'string' ? body['businessLocationId'] : '';
+  const lastSyncDate = body?.['lastSyncDate'] === null || typeof body?.['lastSyncDate'] === 'string' ? body['lastSyncDate'] : null;
+  if (!businessId || !businessLocationId) {
+    res.status(400).json({ message: 'A business and location are required.' });
+    return;
+  }
+  try {
+    const call = () => authToken().then((token) => fetch(
+      `${environment.apiBaseUrl}/ecommerceService/EcommerceProductSync/sync-from-product-service`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessId, businessLocationId, lastSyncDate }),
+        signal: AbortSignal.timeout(30000),
+      },
+    ));
+    let response = await call();
+    if (response.status === 401) {
+      tokenPromise = undefined;
+      response = await call();
+    }
+    const text = await response.text();
+    res.status(response.status).type(response.headers.get('content-type') || 'application/json').send(text);
+  } catch {
+    res.status(502).json({ message: 'Product synchronization is temporarily unavailable.' });
   }
 });
 

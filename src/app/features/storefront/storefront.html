@@ -145,6 +145,7 @@
             stroke-linecap="round"
           /></svg
         ><input
+          id="menu-search"
           aria-label="Search menu"
           placeholder="What are you craving?"
           [ngModel]="search()"
@@ -152,11 +153,11 @@
       /></label>
     </div>
     <nav class="category-nav" aria-label="Menu categories">
-      <button [class.active]="category() === 'all'" (click)="category.set('all')">
+      <button [class.active]="category() === 'all'" (click)="goToCategory('all')">
         All favourites
       </button>
       @for (c of store.categories(); track c.id) {
-        <button [class.active]="category() === c.id" (click)="category.set(c.id)">
+        <button [class.active]="category() === c.id" (click)="goToCategory(c.id)">
           {{ c.name }}
         </button>
       }
@@ -165,8 +166,8 @@
       <div class="empty-state" role="status">Getting the kitchen ready…</div>
     } @else if (visible().length) {
       @for (section of categorySections(); track section.id; let sectionIndex = $index) {
-      <section class="category-products" [attr.aria-labelledby]="'category-heading-' + section.id">
-        <div class="category-banner" appReveal [attr.data-category]="section.id">
+      <section class="category-products" [attr.data-category]="section.id" [attr.aria-labelledby]="'category-heading-' + section.id">
+        <div class="category-banner" [attr.data-category]="section.id">
           <h2 [id]="'category-heading-' + section.id">{{ section.name }}</h2>
           @if (section.image; as image) {
             <div class="category-banner-art" aria-hidden="true">
@@ -176,7 +177,7 @@
         </div>
       <div class="product-grid">
         @for (p of section.products; track p.id; let i = $index) {
-          <article class="product-card" appReveal appProductImageMotion>
+          <article class="product-card" appProductImageMotion>
             <button
               class="product-image"
               (click)="openProduct(p)"
@@ -203,7 +204,6 @@
               <h3>
                 <button (click)="openProduct(p)">{{ p.name }}</button>
               </h3>
-              <p>{{ p.description }}</p>
               <div class="product-bottom">
                 <div>
                   <strong>{{ p.hasVariants ? 'From ' : '' }}{{ p.sellingPrice | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
@@ -307,6 +307,7 @@
     } @else {
       <app-delivery-location
         [businessId]="store.business()?.id || ''"
+        [locations]="store.locations()"
         [initial]="store.deliveryAddress()"
         (selected)="deliverySelected($event)"
       />
@@ -460,3 +461,12 @@
     </button>
   </div>
 }
+<div class="floating-actions" aria-label="Quick actions">
+  @if (showTop()) {
+    <button class="go-top-button" type="button" aria-label="Go to top" (click)="goToTop()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 15 7-7 7 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+  }
+  <a class="whatsapp-button" href="https://wa.me/923111666844?text=Hi%20Green%20House%2C%20I%20need%20help%20with%20my%20order." target="_blank" rel="noopener noreferrer" aria-label="Chat with us on WhatsApp">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.5 3.5A11.8 11.8 0 0 0 12.1 0C5.6 0 .3 5.3.3 11.8c0 2.1.6 4.1 1.6 5.9L.2 24l6.5-1.7a11.8 11.8 0 0 0 5.4 1.3h.1c6.5 0 11.8-5.3 11.8-11.8 0-3.2-1.3-6.1-3.5-8.3ZM12.2 21.5h-.1c-1.7 0-3.4-.5-4.8-1.4l-.3-.2-3.8 1 1-3.7-.2-.4a9.7 9.7 0 1 1 8.2 4.7Zm5.3-7.3c-.3-.2-1.7-.8-1.9-.9-.3-.1-.5-.2-.7.2-.2.3-.7.9-.8 1.1-.2.2-.3.2-.6.1-1.6-.8-2.7-1.5-3.8-3.3-.3-.5.3-.5.8-1.6.1-.2 0-.4 0-.6 0-.2-.7-1.6-1-2.1-.3-.5-.5-.4-.7-.4h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.7s1.2 3.1 1.4 3.3c.2.2 2.3 3.5 5.6 4.9 2.1.9 2.6 1 3.5.8.6-.1 1.7-.7 1.9-1.3.2-.6.2-1.1.1-1.3-.1-.2-.3-.3-.6-.4Z" fill="currentColor"/></svg><span>Chat</span>
+  </a>
+</div>
+<button class="floating-search-button" type="button" aria-label="Search menu" (click)="focusSearch()"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="2" /><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>

@@ -119,6 +119,19 @@ var StorefrontApi = class {
       this.http.post(`${this.base}/ecommerceService/${path}`, body, { headers })
     );
   }
+  async cityName(cityId) {
+    if (!cityId) return "";
+    const response = await firstValueFrom(
+      this.http.post(`${this.base}/setupService/City/get-city-by-id`, { id: cityId })
+    );
+    const value = response;
+    const nestedName = (candidate) => {
+      if (!candidate || typeof candidate !== "object") return "";
+      const item = candidate;
+      return typeof item.name === "string" ? item.name : typeof item.cityName === "string" ? item.cityName : "";
+    };
+    return typeof value?.name === "string" ? value.name : typeof value?.cityName === "string" ? value.cityName : nestedName(value?.city) || nestedName(value?.data) || nestedName(value?.result);
+  }
   guest(token) {
     return new HttpHeaders({ "X-Guest-Token": token });
   }
@@ -133,6 +146,13 @@ var StorefrontApi = class {
     const request = this.get("EcommerceCatalog/products", this.scope(b, l)).then((response) => response.products).finally(() => this.productRequests.delete(key));
     this.productRequests.set(key, request);
     return request;
+  }
+  syncProducts(businessId, businessLocationId, lastSyncDate) {
+    return firstValueFrom(this.http.post("/storefront-api/sync-products", {
+      businessId,
+      businessLocationId,
+      lastSyncDate
+    }));
   }
   async popularProducts(b, l) {
     return (await this.get(
@@ -374,6 +394,29 @@ var StorefrontStore = class {
   guestToken = signal2("");
   sessionToken = signal2("");
   deliveryAddress = signal2(null);
+  syncStorageKey(locationId) {
+    return `ecommerce:${BUSINESS_CONFIG.shortCode}:${locationId}:product-sync`;
+  }
+  readLastSyncDate(locationId) {
+    try {
+      const value = localStorage.getItem(this.syncStorageKey(locationId));
+      return value && !Number.isNaN(Date.parse(value)) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+  async syncCatalog(businessId, locationId) {
+    const response = await this.api.syncProducts(
+      businessId,
+      locationId,
+      this.readLastSyncDate(locationId)
+    );
+    const returnedDate = response && typeof response === "object" && "lastSyncDate" in response && typeof response.lastSyncDate === "string" && !Number.isNaN(Date.parse(response.lastSyncDate)) ? response.lastSyncDate : (/* @__PURE__ */ new Date()).toISOString();
+    try {
+      localStorage.setItem(this.syncStorageKey(locationId), returnedDate);
+    } catch {
+    }
+  }
   setDeliveryAddress(address) {
     this.preview.set(false);
     this.error.set("");
@@ -455,10 +498,30 @@ var StorefrontStore = class {
       const business = await this.api.business();
       if (!business.published || business.deleted)
         throw new Error("This business is not accepting online orders.");
-      this.business.set(business);
-      const heroBranch = business.businessLocations.find((l) => !l.deleted && l.published);
-      if (heroBranch) void this.api.products(business.id, heroBranch.id).then((products) => {
-        if (this.business()?.id === business.id) this.heroProducts.set(products);
+      const cityIds = [...new Set(
+        business.businessLocations.filter((location) => !location.cityName).map((location) => location.city).filter((city) => !!city)
+      )];
+      const cityNames = /* @__PURE__ */ new Map();
+      await Promise.all(cityIds.map(async (cityId) => {
+        try {
+          const name = await this.api.cityName(cityId);
+          if (name) cityNames.set(cityId, name);
+        } catch {
+        }
+      }));
+      const resolvedBusiness = {
+        ...business,
+        businessLocations: business.businessLocations.map((location) => ({
+          ...location,
+          // Keep the server-enriched name; only fall back to the client lookup
+          // for older proxy responses that still contain a city ID.
+          cityName: location.cityName || (location.city ? cityNames.get(location.city) : void 0)
+        }))
+      };
+      this.business.set(resolvedBusiness);
+      const heroBranch = resolvedBusiness.businessLocations.find((l) => !l.deleted && l.published);
+      if (heroBranch) void this.api.products(resolvedBusiness.id, heroBranch.id).then((products) => {
+        if (this.business()?.id === resolvedBusiness.id) this.heroProducts.set(products);
       }).catch(() => {
       });
       if (this.deliveryAddress()?.deliveryAreaId) await this.useDelivery();
@@ -487,6 +550,7 @@ var StorefrontStore = class {
     this.error.set("");
     try {
       const b = this.business().id;
+      await this.syncCatalog(b, locationId).catch(() => void 0);
       const [products, categories] = await Promise.all([
         this.api.products(b, locationId),
         this.api.categories(b, locationId)
@@ -568,6 +632,7 @@ var StorefrontStore = class {
     this.loading.set(true);
     this.error.set("");
     try {
+      await this.syncCatalog(business.id, location).catch(() => void 0);
       const [products, categories] = await Promise.all([
         this.api.products(business.id, location),
         this.api.categories(business.id, location)

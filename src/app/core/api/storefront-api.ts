@@ -55,6 +55,27 @@ export class StorefrontApi {
       this.http.post<T>(`${this.base}/ecommerceService/${path}`, body, { headers }),
     );
   }
+  async cityName(cityId: string) {
+    if (!cityId) return '';
+    const response = await firstValueFrom(
+      this.http.post<unknown>(`${this.base}/setupService/City/get-city-by-id`, { id: cityId }),
+    );
+    const value = response as {
+      name?: unknown;
+      cityName?: unknown;
+      city?: { name?: unknown; cityName?: unknown } | unknown;
+      data?: { name?: unknown; cityName?: unknown } | unknown;
+      result?: { name?: unknown; cityName?: unknown } | unknown;
+    } | null;
+    const nestedName = (candidate: unknown) => {
+      if (!candidate || typeof candidate !== 'object') return '';
+      const item = candidate as { name?: unknown; cityName?: unknown };
+      return typeof item.name === 'string' ? item.name : typeof item.cityName === 'string' ? item.cityName : '';
+    };
+    return typeof value?.name === 'string' ? value.name
+      : typeof value?.cityName === 'string' ? value.cityName
+      : nestedName(value?.city) || nestedName(value?.data) || nestedName(value?.result);
+  }
   private guest(token: string) {
     return new HttpHeaders({ 'X-Guest-Token': token });
   }
@@ -74,11 +95,11 @@ export class StorefrontApi {
     return request;
   }
   syncProducts(businessId: string, businessLocationId: string, lastSyncDate: string | null) {
-    return this.post<unknown>('EcommerceProductSync/sync-from-product-service', {
+    return firstValueFrom(this.http.post<unknown>('/storefront-api/sync-products', {
       businessId,
       businessLocationId,
       lastSyncDate,
-    });
+    }));
   }
   async popularProducts(b: string, l: string) {
     return (

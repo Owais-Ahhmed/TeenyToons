@@ -80,6 +80,7 @@ export class Storefront {
   );
   readonly search = signal('');
   readonly category = signal('all');
+  readonly showTop = signal(false);
   readonly draftMode = signal<'delivery' | 'pickup'>('delivery');
   readonly draftLocation = signal('');
   readonly config = BUSINESS_CONFIG;
@@ -89,7 +90,6 @@ export class Storefront {
       .products()
       .filter(
         (p) =>
-          (this.category() === 'all' || p.categoryId === this.category()) &&
           `${p.name} ${p.description ?? ''}`.toLowerCase().includes(this.search().toLowerCase()),
       ),
   );
@@ -114,8 +114,11 @@ export class Storefront {
       else if (current && !locations.some((location) => location.id === current)) this.draftLocation.set('');
     });
     afterNextRender(() => {
+      const hasRecentOrders = readRecentOrders(BUSINESS_CONFIG.shortCode).length > 0;
+      if (!hasRecentOrders) this.panel.set('fulfillment');
       void this.store.initialize().then(() => {
-        if (this.store.business()) this.panel.set(readRecentOrders(BUSINESS_CONFIG.shortCode).length ? 'tracking' : 'fulfillment');
+        if (this.store.business() && hasRecentOrders) this.panel.set('tracking');
+        else if (this.store.business() && this.panel() === null) this.panel.set('fulfillment');
       });
       const context = gsap.context(() => {
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -129,7 +132,37 @@ export class Storefront {
           });
       });
       this.destroyRef.onDestroy(() => context.revert());
+      const onScroll = () => {
+        this.showTop.set(window.scrollY > 560);
+        const nav = document.querySelector<HTMLElement>('.category-nav');
+        const threshold = (nav?.getBoundingClientRect().bottom ?? 0) + 24;
+        let active = 'all';
+        for (const section of Array.from(document.querySelectorAll<HTMLElement>('.category-products'))) {
+          if (section.getBoundingClientRect().top <= threshold) active = section.dataset['category'] || active;
+        }
+        this.category.set(active);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+      this.destroyRef.onDestroy(() => window.removeEventListener('scroll', onScroll));
     });
+  }
+  goToCategory(id: string) {
+    this.category.set(id);
+    if (id === 'all') {
+      document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    document.querySelector<HTMLElement>(`.category-products[data-category="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  goToTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  focusSearch() {
+    const input = document.getElementById('menu-search') as HTMLInputElement | null;
+    input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => input?.focus(), 350);
   }
   preview() {
     this.panel.set(null);

@@ -1,370 +1,173 @@
-import {
-  afterNextRender,
-  Component,
-  DestroyRef,
-  ElementRef,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { afterNextRender, Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { PLATFORM_ID } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import type { Map as LeafletMap, CircleMarker } from 'leaflet';
-import { DELIVERY_CITIES, DeliveryAddress } from '../../config/delivery-areas.config';
-import { DeliveryArea } from '../../core/models/storefront.models';
+import { DeliveryAddress } from '../../config/delivery-areas.config';
+import { BusinessLocation, DeliveryArea } from '../../core/models/storefront.models';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import { ThemeSelect } from '../../shared/components/theme-select';
+
 @Component({
   selector: 'app-delivery-location',
   imports: [ThemeSelect],
   template: `
-    <p class="muted">Choose your city and a delivery area served by this restaurant.</p>
-    <div #map class="delivery-map" role="region" aria-label="Delivery location map"></div>
-    <p class="map-credit">
-      Map ©
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
-        >OpenStreetMap contributors</a
-      >
-      · City lookup by Photon
-    </p>
-    <div class="map-actions">
-      <button
-        class="text-button"
-        type="button"
-        (click)="locate()"
-        [disabled]="locating() || busy()"
-      >
-        {{ locating() ? 'Finding you…' : '⌖ Use my current location' }}</button
-      ><button
-        class="primary"
-        type="button"
-        (click)="confirmPin()"
-        [disabled]="busy() || locating() || !ready()"
-      >
-        {{ busy() ? 'Finding city…' : 'Confirm map pin' }}
+    <p class="muted fulfillment-prompt">Please select your location</p>
+    <div class="current-location-wrap">
+      <button class="current-location-button" type="button" (click)="locate()" [disabled]="locating() || busy()">
+        <span class="current-location-icon" aria-hidden="true">⌖</span>
+        {{ locating() ? 'Finding your location…' : 'Use Current Location' }}
       </button>
     </div>
-    <p class="map-privacy">
-      Confirming a pin shares its coordinates with Photon to identify your city. Current location
-      requires your browser’s permission.
-    </p>
-    @if (error()) {
-      <p role="alert" class="form-error">{{ error() }}</p>
-    }
-    @if (areasLoading()) {
-      <p role="status" class="muted">Loading delivery areas…</p>
-    }
+    @if (error()) { <p role="alert" class="form-error">{{ error() }}</p> }
+    @if (areasLoading()) { <p role="status" class="muted">Loading delivery areas…</p> }
     @if (areasError()) {
       <p role="alert" class="form-error">{{ areasError() }}</p>
-      <button type="button" class="text-button" (click)="loadAreas(businessId())">
-        Retry delivery areas
-      </button>
+      <button type="button" class="text-button" (click)="loadAreas(businessId(), city())">Retry delivery areas</button>
     }
-    <app-theme-select
-      label="City"
-      [value]="city()"
-      [options]="cityOptions()"
-      placeholder="Choose a city"
-      (valueChange)="changeCity($event)"
-    />
+    <app-theme-select label="City" [value]="city()" [options]="cityOptions()" placeholder="Choose a city" (valueChange)="changeCity($event)" />
+    @if (!cityOptions().length && !areasLoading()) { <p class="notice">No delivery cities are configured for this business yet.</p> }
     @if (branchOptions().length > 1) {
-      <app-theme-select
-        label="Delivery branch"
-        [value]="branchId()"
-        [options]="branchOptions()"
-        placeholder="Choose a delivery branch"
-        (valueChange)="changeBranch($event)"
-      />
+      <app-theme-select label="Delivery branch" [value]="branchId()" [options]="branchOptions()" placeholder="Choose a delivery branch" (valueChange)="changeBranch($event)" />
     }
-    <app-theme-select
-      label="Delivery area"
-      [value]="areaId()"
-      [options]="areaOptions()"
-      placeholder="Choose a delivery area"
-      (valueChange)="areaId.set($event)"
-    />
-    @if (!areasLoading() && !areasError() && !areas().length) {
-      <p class="notice">
-        No delivery areas are available for this city. Choose another city or use pickup.
-      </p>
-    }
+    <app-theme-select label="Delivery area" [value]="areaId()" [options]="areaOptions()" placeholder="Choose a delivery area" (valueChange)="areaId.set($event)" />
+    @if (!areasLoading() && !areasError() && city() && !areas().length) { <p class="notice">No delivery areas are available for this city. Choose another city or use pickup.</p> }
     @if (chosen(); as area) {
-      <section class="pickup-summary">
-        <small>DELIVERED BY</small><strong>{{ area.branchName }}</strong>
-        <p>{{ area.areaName }}, {{ area.cityName }}</p>
-        <p>Delivery charge: Rs. {{ area.deliveryCharges }}</p>
-      </section>
+      <section class="pickup-summary"><small>DELIVERED BY</small><strong>{{ area.branchName }}</strong><p>{{ area.areaName }}, {{ area.cityName }}</p><p>Delivery charge: Rs. {{ area.deliveryCharges }}</p></section>
     }
-    <button
-      class="primary full"
-      type="button"
-      (click)="save()"
-      [disabled]="!chosen() || busy() || locating() || areasLoading()"
-    >
-      Save delivery location ↗
-    </button>
+    <button class="primary full" type="button" (click)="save()" [disabled]="!chosen() || busy() || locating() || areasLoading()">Save delivery location ↗</button>
   `,
 })
 export class DeliveryLocation {
   readonly businessId = input('');
+  readonly locations = input<readonly BusinessLocation[]>([]);
   readonly initial = input<DeliveryAddress | null>(null);
   readonly selected = output<DeliveryAddress>();
-  private api = inject(StorefrontApi);
-  private http = inject(HttpClient);
-  private platform = inject(PLATFORM_ID);
-  private destroy = inject(DestroyRef);
-  private host = viewChild.required<ElementRef<HTMLElement>>('map');
+  private readonly api = inject(StorefrontApi);
+  private readonly http = inject(HttpClient);
+  private readonly platform = inject(PLATFORM_ID);
+  private readonly destroy = inject(DestroyRef);
   readonly allAreas = signal<DeliveryArea[]>([]);
   readonly areasLoading = signal(false);
   readonly areasError = signal('');
   readonly city = signal('');
   readonly branchId = signal('');
   readonly areaId = signal('');
-  readonly ready = signal(false);
   readonly locating = signal(false);
   readonly busy = signal(false);
   readonly confirmed = signal(false);
   readonly error = signal('');
-  readonly cityOptions = computed(() =>
-    Array.from(new Set(this.allAreas().map((a) => a.cityName)))
-      .sort()
-      .map((name) => ({ value: name, label: name })),
-  );
-  readonly areas = computed(() =>
-    this.allAreas().filter((a) =>
-      a.cityName.toLowerCase() === this.city().toLowerCase() &&
-      (!this.branchId() || a.businessLocationId === this.branchId()),
-    ),
-  );
-  readonly branchOptions = computed(() => {
-    const branches = new Map<string, string>();
-    this.allAreas()
-      .filter((a) => a.cityName.toLowerCase() === this.city().toLowerCase())
-      .forEach((a) => branches.set(a.businessLocationId, a.branchName));
-    return [...branches]
-      .sort((a, b) => a[1].localeCompare(b[1]))
-      .map(([value, label]) => ({ value, label }));
-  });
-  readonly areaOptions = computed(() =>
-    this.areas().map((a) => ({ value: a.id, label: `${a.areaName} — Rs. ${a.deliveryCharges}` })),
-  );
-  readonly chosen = computed(() => this.areas().find((a) => a.id === this.areaId()));
-  private map?: LeafletMap;
-  private pin?: CircleMarker;
-  private lat = 24.8607;
-  private lng = 67.0011;
+  // The business endpoint may return city IDs while the delivery-area endpoint
+  // already returns the public city names. Use both sources so the selector is
+  // still usable when city-name enrichment is unavailable.
+  readonly cityOptions = computed(() => Array.from(new Set([
+    ...this.locations().map((location) => location.cityName?.trim()),
+    ...this.allAreas().map((area) => area.cityName?.trim()),
+  ].filter((city): city is string => !!city))).sort().map((name) => ({ value: name, label: name })));
+  readonly areas = computed(() => this.allAreas().filter((area) => area.cityName.toLowerCase() === this.city().toLowerCase() && (!this.branchId() || area.businessLocationId === this.branchId())));
+  readonly branchOptions = computed(() => this.locations().filter((location) => location.cityName?.toLowerCase() === this.city().toLowerCase()).map((location) => ({ value: location.id, label: location.name })).sort((a, b) => a.label.localeCompare(b.label)));
+  readonly areaOptions = computed(() => this.areas().map((area) => ({ value: area.id, label: `${area.areaName} — Rs. ${area.deliveryCharges}` })));
+  readonly chosen = computed(() => this.areas().find((area) => area.id === this.areaId()));
   private disposed = false;
   private sequence = 0;
   private areaSequence = 0;
+  private currentLat: number | null = null;
+  private currentLng: number | null = null;
+
   constructor() {
-    effect(() => {
-      const id = this.businessId();
-      if (isPlatformBrowser(this.platform) && id) void this.loadAreas(id);
-    });
+    effect(() => { const id = this.businessId(); const initialCity = this.locations().find((location) => !!location.cityName)?.cityName || ''; if (isPlatformBrowser(this.platform) && id) void this.loadAreas(id, initialCity); });
     afterNextRender(() => {
       const saved = this.initial();
       if (saved) {
-        const center = DELIVERY_CITIES.find((c) => c.name === saved.city);
-        this.lat = saved.lat ?? center?.lat ?? this.lat;
-        this.lng = saved.lng ?? center?.lng ?? this.lng;
-        this.confirmed.set(
-          typeof saved.lat === 'number' &&
-            typeof saved.lng === 'number' &&
-            saved.pinConfirmed !== false,
-        );
+        this.currentLat = saved.lat;
+        this.currentLng = saved.lng;
+        this.confirmed.set(saved.pinConfirmed === true);
       }
-      void this.setup();
     });
-    this.destroy.onDestroy(() => {
-      this.disposed = true;
-      this.sequence++;
-      this.areaSequence++;
-      this.map?.remove();
-    });
+    this.destroy.onDestroy(() => { this.disposed = true; this.sequence++; this.areaSequence++; });
   }
-  async loadAreas(id: string) {
-    if (!id) return;
+
+  async loadAreas(id: string, requestedCity = '') {
+    if (!id) return undefined;
     const seq = ++this.areaSequence;
-    this.areasLoading.set(true);
-    this.areasError.set('');
+    this.areasLoading.set(true); this.areasError.set('');
     try {
-      const areas = await this.api.deliveryAreas(id);
+      const areas = await this.api.deliveryAreas(id, requestedCity || undefined);
       if (this.disposed || seq !== this.areaSequence) return;
       if (!Array.isArray(areas)) throw new Error();
       this.allAreas.set(areas);
       const saved = this.initial();
-      const restored = areas.find((a) => a.id === saved?.deliveryAreaId);
-      this.city.set(restored?.cityName || areas[0]?.cityName || '');
+      const restored = areas.find((area) => area.id === saved?.deliveryAreaId);
+      const savedCity = restored?.cityName || saved?.city || '';
+      const businessCity = this.locations().find((location) => location.cityName?.toLowerCase() === savedCity.toLowerCase())?.cityName;
+      const areaCity = areas.find((area) => !!area.cityName)?.cityName || '';
+      this.city.set(requestedCity || businessCity || areaCity || this.locations().find((location) => !!location.cityName)?.cityName || '');
       this.selectBranch(restored?.businessLocationId);
       this.areaId.set(restored?.id || '');
-      const center = DELIVERY_CITIES.find((c) => c.name === this.city());
-      if (center && !restored) this.move(center.lat, center.lng);
-    } catch {
-      if (seq === this.areaSequence)
-        this.areasError.set('We could not load delivery areas. Please try again.');
-    } finally {
-      if (seq === this.areaSequence) this.areasLoading.set(false);
-    }
+      return areas;
+    } catch { if (seq === this.areaSequence) this.areasError.set('We could not load delivery areas. Please try again.'); return undefined; }
+    finally { if (seq === this.areaSequence) this.areasLoading.set(false); }
   }
-  private async setup() {
-    try {
-      const imported = await import('leaflet');
-      const L =
-        (imported as typeof import('leaflet') & { default?: typeof import('leaflet') }).default ??
-        imported;
-      if (this.disposed) return;
-      this.map = L.map(this.host().nativeElement, { scrollWheelZoom: false }).setView(
-        [this.lat, this.lng],
-        12,
-      );
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap contributors',
-      }).addTo(this.map);
-      this.pin = L.circleMarker([this.lat, this.lng], {
-        radius: 10,
-        color: '#fff',
-        weight: 3,
-        fillColor:
-          getComputedStyle(this.host().nativeElement).getPropertyValue('--brand-primary').trim() ||
-          '#426247',
-        fillOpacity: 1,
-      }).addTo(this.map);
-      this.map.on('click', (e) => this.move(e.latlng.lat, e.latlng.lng));
-      this.map.on('moveend', () => {
-        const center = this.map!.getCenter();
-        if (
-          Math.abs(center.lat - this.lat) < 0.000001 &&
-          Math.abs(center.lng - this.lng) < 0.000001
-        )
-          return;
-        this.lat = center.lat;
-        this.lng = center.lng;
-        this.pin?.setLatLng(center);
-        this.confirmed.set(false);
-        this.sequence++;
-      });
-      this.ready.set(true);
-      const observer = new ResizeObserver(() => this.map?.invalidateSize());
-      observer.observe(this.host().nativeElement);
-      this.destroy.onDestroy(() => observer.disconnect());
-    } catch {
-      this.error.set('The map is unavailable. You can still choose a delivery area.');
-    }
+
+  changeCity(city: string) { this.city.set(city); this.selectBranch(); this.areaId.set(''); this.error.set(''); void this.loadAreas(this.businessId(), city); }
+  changeBranch(branchId: string) { this.branchId.set(branchId); const matching = this.areas(); this.areaId.set(matching.length === 1 ? matching[0].id : ''); this.error.set(''); }
+  private selectBranch(preferred = '') { const ids = this.branchOptions().map((option) => option.value); this.branchId.set(ids.length === 1 ? ids[0] : ids.includes(preferred) ? preferred : ''); }
+  private normalizeLocationText(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' '); }
+  private locationMatch(left: string, right: string) {
+    const a = this.normalizeLocationText(left);
+    const b = this.normalizeLocationText(right);
+    return !!a && !!b && (a === b || a.includes(b) || b.includes(a));
   }
-  private move(lat: number, lng: number) {
-    this.lat = lat;
-    this.lng = lng;
-    this.pin?.setLatLng([lat, lng]);
-    this.map?.panTo([lat, lng]);
-    this.confirmed.set(false);
-    this.sequence++;
-  }
-  changeCity(city: string) {
-    this.city.set(city);
-    this.selectBranch();
-    this.areaId.set('');
-    this.error.set('');
-    const center = DELIVERY_CITIES.find((c) => c.name === city);
-    if (center) this.move(center.lat, center.lng);
-  }
-  changeBranch(branchId: string) {
-    this.branchId.set(branchId);
-    const matching = this.areas();
-    this.areaId.set(matching.length === 1 ? matching[0].id : '');
-    this.error.set('');
-  }
-  private selectBranch(preferred = '') {
-    const ids = [...new Set(
-      this.allAreas()
-        .filter((a) => a.cityName.toLowerCase() === this.city().toLowerCase())
-        .map((a) => a.businessLocationId),
-    )];
-    this.branchId.set(ids.length === 1 ? ids[0] : ids.includes(preferred) ? preferred : '');
-  }
+
   locate() {
-    if (!navigator.geolocation) {
-      this.error.set('Location is unavailable. Choose your city manually.');
-      return;
-    }
-    this.locating.set(true);
-    this.error.set('');
+    if (!navigator.geolocation) { this.error.set('Location is unavailable. Choose your city manually.'); return; }
+    this.locating.set(true); this.error.set('');
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        if (this.disposed) return;
-        this.locating.set(false);
-        this.move(position.coords.latitude, position.coords.longitude);
-        this.map?.setZoom(15);
-        void this.confirmPin();
-      },
-      () => {
-        if (this.disposed) return;
-        this.locating.set(false);
-        this.error.set('Location permission was denied or unavailable. Choose your city manually.');
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+      (position) => { if (!this.disposed) { this.locating.set(false); void this.resolveCurrentLocation(position.coords.latitude, position.coords.longitude); } },
+      () => { if (!this.disposed) { this.locating.set(false); this.error.set('Location permission was denied or unavailable. Choose your city manually.'); } },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
     );
   }
-  async confirmPin() {
+
+  private async resolveCurrentLocation(lat: number, lng: number) {
     if (this.busy() || this.locating()) return;
-    this.busy.set(true);
-    this.error.set('');
-    const seq = ++this.sequence;
+    this.busy.set(true); this.error.set(''); const seq = ++this.sequence;
     try {
-      const result = await firstValueFrom(
-        this.http.post<{ city: string; area: string }>('/storefront-api/reverse-location', {
-          lat: this.lat,
-          lng: this.lng,
-        }),
-      );
+      const result = await firstValueFrom(this.http.post<{ city: string; area: string }>('/storefront-api/reverse-location', { lat, lng }));
       if (seq !== this.sequence || this.disposed) return;
-      const normalizedCity =
-        DELIVERY_CITIES.find((c) => result.city.toLowerCase().includes(c.name.toLowerCase()))
-          ?.name || result.city;
-      const city = this.allAreas().find(
-        (a) => a.cityName.toLowerCase() === normalizedCity.toLowerCase(),
-      )?.cityName;
+      const returnedCity = this.normalizeLocationText(result.city);
+      const supportedCities = Array.from(new Set([
+        ...this.locations().map((location) => location.cityName).filter((value): value is string => !!value),
+        ...this.allAreas().map((area) => area.cityName).filter((value): value is string => !!value),
+      ]));
+      const city = supportedCities.find((candidate) => this.locationMatch(candidate, result.city));
       if (!city) {
-        this.error.set('Your current location is outside the available delivery cities. Choose a city manually.');
-        this.confirmed.set(false);
+        this.city.set(''); this.branchId.set(''); this.areaId.set(''); this.confirmed.set(false);
+        this.error.set(`We do not deliver to ${result.city.trim() || 'your current city'}. Please choose a supported city.`);
         return;
       }
-      const matched = this.allAreas().find(
-        (a) => a.cityName.toLowerCase() === city.toLowerCase() &&
-          a.areaName.toLowerCase().trim() === result.area.toLowerCase().trim(),
-      );
-      this.city.set(city);
-      this.selectBranch(matched?.businessLocationId);
-      this.areaId.set(matched?.id || '');
-      this.confirmed.set(true);
+      const areas = await this.loadAreas(this.businessId(), city);
+      if (seq !== this.sequence || this.disposed) return;
+      const cityAreas = (areas ?? []).filter((area) => this.locationMatch(area.cityName, city));
+      // Prefer the reverse-geocoded area. If the geocoder uses a slightly
+      // different spelling, use containment; when the city has one configured
+      // area, selecting it is unambiguous and avoids forcing the customer to
+      // repeat a choice the browser already resolved.
+      const matched = cityAreas.find((area) => this.locationMatch(area.areaName, result.area))
+        ?? (cityAreas.length === 1 ? cityAreas[0] : undefined);
+      this.city.set(city); this.selectBranch(matched?.businessLocationId); this.areaId.set(matched?.id || '');
+      this.currentLat = lat; this.currentLng = lng; this.confirmed.set(true);
+      if (!matched) this.error.set('We found your city. Please choose the delivery area.');
     } catch (e) {
       if (seq !== this.sequence || this.disposed) return;
-      this.error.set(
-        e instanceof HttpErrorResponse && e.status === 422
-          ? 'Please choose a location in Pakistan.'
-          : 'We could not identify this pin. Choose your city and delivery area manually.',
-      );
+      this.error.set(e instanceof HttpErrorResponse && e.status === 422 ? 'Please choose a location in Pakistan.' : 'We could not identify your current location. Choose your city manually.');
       this.confirmed.set(false);
-    } finally {
-      if (!this.disposed) this.busy.set(false);
-    }
+    } finally { if (!this.disposed) this.busy.set(false); }
   }
+
   save() {
     const area = this.chosen();
     if (!area || this.busy() || this.locating() || this.areasLoading()) return;
-    this.selected.emit({
-      deliveryAreaId: area.id,
-      lat: this.confirmed() ? this.lat : null,
-      lng: this.confirmed() ? this.lng : null,
-      pinConfirmed: this.confirmed(),
-      city: area.cityName,
-      area: area.areaName,
-    });
+    this.selected.emit({ deliveryAreaId: area.id, lat: this.confirmed() ? this.currentLat : null, lng: this.confirmed() ? this.currentLng : null, pinConfirmed: this.confirmed(), city: area.cityName, area: area.areaName });
   }
 }

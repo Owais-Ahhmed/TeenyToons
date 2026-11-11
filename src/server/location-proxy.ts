@@ -55,7 +55,15 @@ locationProxy.post('/reverse-location', async (req, res) => {
       return;
     }
     const city = p.city || p.town || p.county || p.state || '';
-    const area = p.locality || p.district || p.suburb || '';
+    // Photon spreads neighbourhood details across different fields. Keep the
+    // block/sector/phase with the locality so delivery-area matching can be
+    // precise instead of stopping at "Gulistan e Johar".
+    const parts = [p.locality, p.neighbourhood, p.suburb, p.quarter, p.district, p.block, p.sector]
+      .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+      .map(value => value.trim());
+    const areaParts = Array.from(new Set(parts));
+    if (!areaParts.length && typeof p.name === 'string' && p.name.trim()) areaParts.push(p.name.trim());
+    const area = areaParts.join(' ');
     if (!city) throw new Error();
     if (cache.size >= 300) cache.delete(cache.keys().next().value!);
     cache.set(key, { city, area, expires: Date.now() + 86400000 });

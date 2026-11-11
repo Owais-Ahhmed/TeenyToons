@@ -4,6 +4,7 @@ export interface BusinessLocation {
   address: string;
   phone: string;
   city?: string;
+  cityName?: string;
   published: boolean;
   deleted: boolean;
 }
