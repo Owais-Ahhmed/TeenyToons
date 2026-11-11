@@ -996,6 +996,11 @@ dialog.drawer .modal-shell {
 }
 .map-actions .text-button {
   font-size: 12px;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 .delivery-map .leaflet-control-attribution {
   font-size: 9px;

@@ -1,6 +1,6 @@
 import { readRecentOrders } from '../tracking/recent-orders';
 import { CatalogImage } from '../../shared/components/catalog-image';
-import { afterNextRender, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { gsap } from 'gsap';
@@ -107,6 +107,12 @@ export class Storefront {
     return sections;
   });
   constructor() {
+    effect(() => {
+      const locations = this.store.locations();
+      const current = this.draftLocation();
+      if (locations.length === 1) this.draftLocation.set(locations[0].id);
+      else if (current && !locations.some((location) => location.id === current)) this.draftLocation.set('');
+    });
     afterNextRender(() => {
       void this.store.initialize().then(() => {
         if (this.store.business()) this.panel.set(readRecentOrders(BUSINESS_CONFIG.shortCode).length ? 'tracking' : 'fulfillment');

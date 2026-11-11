@@ -34,6 +34,30 @@ export class StorefrontStore {
   readonly guestToken = signal('');
   readonly sessionToken = signal('');
   readonly deliveryAddress = signal<DeliveryAddress | null>(null);
+  private syncStorageKey(locationId: string) {
+    return `ecommerce:${BUSINESS_CONFIG.shortCode}:${locationId}:product-sync`;
+  }
+  private readLastSyncDate(locationId: string) {
+    try {
+      const value = localStorage.getItem(this.syncStorageKey(locationId));
+      return value && !Number.isNaN(Date.parse(value)) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+  private async syncCatalog(businessId: string, locationId: string) {
+    const response = await this.api.syncProducts(
+      businessId,
+      locationId,
+      this.readLastSyncDate(locationId),
+    );
+    const returnedDate =
+      response && typeof response === 'object' && 'lastSyncDate' in response &&
+      typeof response.lastSyncDate === 'string' && !Number.isNaN(Date.parse(response.lastSyncDate))
+        ? response.lastSyncDate
+        : new Date().toISOString();
+    try { localStorage.setItem(this.syncStorageKey(locationId), returnedDate); } catch { /* Optional persistence. */ }
+  }
   setDeliveryAddress(address: DeliveryAddress) {
     this.preview.set(false);
     this.error.set('');
@@ -163,6 +187,7 @@ export class StorefrontStore {
     this.error.set('');
     try {
       const b = this.business()!.id;
+      await this.syncCatalog(b, locationId);
       const [products, categories] = await Promise.all([
         this.api.products(b, locationId),
         this.api.categories(b, locationId),
@@ -236,6 +261,7 @@ export class StorefrontStore {
     this.loading.set(true);
     this.error.set('');
     try {
+      await this.syncCatalog(business.id, location);
       const [products, categories] = await Promise.all([
         this.api.products(business.id, location),
         this.api.categories(business.id, location),

@@ -15,7 +15,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { PLATFORM_ID } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import type { Map, CircleMarker } from 'leaflet';
+import type { Map as LeafletMap, CircleMarker } from 'leaflet';
 import { DELIVERY_CITIES, DeliveryAddress } from '../../config/delivery-areas.config';
 import { DeliveryArea } from '../../core/models/storefront.models';
 import { StorefrontApi } from '../../core/api/storefront-api';
@@ -73,6 +73,15 @@ import { ThemeSelect } from '../../shared/components/theme-select';
       placeholder="Choose a city"
       (valueChange)="changeCity($event)"
     />
+    @if (branchOptions().length > 1) {
+      <app-theme-select
+        label="Delivery branch"
+        [value]="branchId()"
+        [options]="branchOptions()"
+        placeholder="Choose a delivery branch"
+        (valueChange)="changeBranch($event)"
+      />
+    }
     <app-theme-select
       label="Delivery area"
       [value]="areaId()"
@@ -115,6 +124,7 @@ export class DeliveryLocation {
   readonly areasLoading = signal(false);
   readonly areasError = signal('');
   readonly city = signal('');
+  readonly branchId = signal('');
   readonly areaId = signal('');
   readonly ready = signal(false);
   readonly locating = signal(false);
@@ -122,20 +132,30 @@ export class DeliveryLocation {
   readonly confirmed = signal(false);
   readonly error = signal('');
   readonly cityOptions = computed(() =>
-    Array.from(
-      new Set([...this.allAreas().map((a) => a.cityName), ...(this.city() ? [this.city()] : [])]),
-    )
+    Array.from(new Set(this.allAreas().map((a) => a.cityName)))
       .sort()
       .map((name) => ({ value: name, label: name })),
   );
   readonly areas = computed(() =>
-    this.allAreas().filter((a) => a.cityName.toLowerCase() === this.city().toLowerCase()),
+    this.allAreas().filter((a) =>
+      a.cityName.toLowerCase() === this.city().toLowerCase() &&
+      (!this.branchId() || a.businessLocationId === this.branchId()),
+    ),
   );
+  readonly branchOptions = computed(() => {
+    const branches = new Map<string, string>();
+    this.allAreas()
+      .filter((a) => a.cityName.toLowerCase() === this.city().toLowerCase())
+      .forEach((a) => branches.set(a.businessLocationId, a.branchName));
+    return [...branches]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([value, label]) => ({ value, label }));
+  });
   readonly areaOptions = computed(() =>
     this.areas().map((a) => ({ value: a.id, label: `${a.areaName} — Rs. ${a.deliveryCharges}` })),
   );
   readonly chosen = computed(() => this.areas().find((a) => a.id === this.areaId()));
-  private map?: Map;
+  private map?: LeafletMap;
   private pin?: CircleMarker;
   private lat = 24.8607;
   private lng = 67.0011;
@@ -181,6 +201,7 @@ export class DeliveryLocation {
       const saved = this.initial();
       const restored = areas.find((a) => a.id === saved?.deliveryAreaId);
       this.city.set(restored?.cityName || areas[0]?.cityName || '');
+      this.selectBranch(restored?.businessLocationId);
       this.areaId.set(restored?.id || '');
       const center = DELIVERY_CITIES.find((c) => c.name === this.city());
       if (center && !restored) this.move(center.lat, center.lng);
@@ -247,10 +268,25 @@ export class DeliveryLocation {
   }
   changeCity(city: string) {
     this.city.set(city);
+    this.selectBranch();
     this.areaId.set('');
     this.error.set('');
     const center = DELIVERY_CITIES.find((c) => c.name === city);
     if (center) this.move(center.lat, center.lng);
+  }
+  changeBranch(branchId: string) {
+    this.branchId.set(branchId);
+    const matching = this.areas();
+    this.areaId.set(matching.length === 1 ? matching[0].id : '');
+    this.error.set('');
+  }
+  private selectBranch(preferred = '') {
+    const ids = [...new Set(
+      this.allAreas()
+        .filter((a) => a.cityName.toLowerCase() === this.city().toLowerCase())
+        .map((a) => a.businessLocationId),
+    )];
+    this.branchId.set(ids.length === 1 ? ids[0] : ids.includes(preferred) ? preferred : '');
   }
   locate() {
     if (!navigator.geolocation) {
@@ -265,6 +301,7 @@ export class DeliveryLocation {
         this.locating.set(false);
         this.move(position.coords.latitude, position.coords.longitude);
         this.map?.setZoom(15);
+        void this.confirmPin();
       },
       () => {
         if (this.disposed) return;
@@ -287,17 +324,24 @@ export class DeliveryLocation {
         }),
       );
       if (seq !== this.sequence || this.disposed) return;
-      const city =
+      const normalizedCity =
         DELIVERY_CITIES.find((c) => result.city.toLowerCase().includes(c.name.toLowerCase()))
           ?.name || result.city;
-      const keep = this.city() === city && !!this.chosen();
+      const city = this.allAreas().find(
+        (a) => a.cityName.toLowerCase() === normalizedCity.toLowerCase(),
+      )?.cityName;
+      if (!city) {
+        this.error.set('Your current location is outside the available delivery cities. Choose a city manually.');
+        this.confirmed.set(false);
+        return;
+      }
+      const matched = this.allAreas().find(
+        (a) => a.cityName.toLowerCase() === city.toLowerCase() &&
+          a.areaName.toLowerCase().trim() === result.area.toLowerCase().trim(),
+      );
       this.city.set(city);
-      if (!keep)
-        this.areaId.set(
-          this.areas().find(
-            (a) => a.areaName.toLowerCase().trim() === result.area.toLowerCase().trim(),
-          )?.id || '',
-        );
+      this.selectBranch(matched?.businessLocationId);
+      this.areaId.set(matched?.id || '');
       this.confirmed.set(true);
     } catch (e) {
       if (seq !== this.sequence || this.disposed) return;

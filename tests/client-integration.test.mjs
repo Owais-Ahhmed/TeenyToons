@@ -61,7 +61,7 @@ test('Pakistani mobile validation accepts exactly 11 digits beginning 03', () =>
 });
 function stateFixture() {
   const branch = {id:'branch',name:'Branch',address:'Address',published:true,deleted:false};
-  const api = { products: async()=>[], categories:async()=>[],popularProducts:async()=>[],createCart:async()=>({cartId:'cart',guestToken:'guest',subtotal:0,itemCount:0,items:[]}) };
+  const api = { syncProducts: async()=>({}), products: async()=>[], categories:async()=>[],popularProducts:async()=>[],createCart:async()=>({cartId:'cart',guestToken:'guest',subtotal:0,itemCount:0,items:[]}) };
   const injector = Injector.create({providers:[{provide:StorefrontApi,useValue:api},{provide:BrandTheme,useValue:{}},StorefrontStore]});
   const store = injector.get(StorefrontStore);
   store.business.set({id:'business',businessLocations:[branch]});

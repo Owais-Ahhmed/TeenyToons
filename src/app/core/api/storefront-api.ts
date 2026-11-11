@@ -73,6 +73,13 @@ export class StorefrontApi {
     this.productRequests.set(key, request);
     return request;
   }
+  syncProducts(businessId: string, businessLocationId: string, lastSyncDate: string | null) {
+    return this.post<unknown>('EcommerceProductSync/sync-from-product-service', {
+      businessId,
+      businessLocationId,
+      lastSyncDate,
+    });
+  }
   async popularProducts(b: string, l: string) {
     return (
       await this.get<{ products: Product[] }>(
