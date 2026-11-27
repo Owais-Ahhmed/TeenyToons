@@ -41,7 +41,7 @@
     class="brand-logo"
     appBusinessLogo
     [businessLoaded]="!!store.business()"
-    [logo]="store.business()?.logo"
+    [logo]="config.logo"
     [businessName]="store.business()?.name || 'Your restaurant'"
     [shortCode]="store.business()?.shortCode || config.shortCode"
     href="/"
@@ -272,7 +272,7 @@
     href="/"
     appBusinessLogo
     [businessLoaded]="!!store.business()"
-    [logo]="store.business()?.logo"
+    [logo]="config.logo"
     [businessName]="store.business()?.name || 'Your restaurant'"
     [shortCode]="store.business()?.shortCode || config.shortCode"
   ></a>

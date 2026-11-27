@@ -6,12 +6,12 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
   selector: 'app-food-backdrop',
   host: { 'aria-hidden': 'true', 'class': 'food-backdrop' },
   template: `
-    <svg class="food-vector food-coffee" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M25 48h57v25a25 25 0 0 1-50 0V48Zm57 3h8a12 12 0 0 1 0 24H82M20 102h75M45 34c-10-11 10-12 0-24m18 24c-10-11 10-12 0-24"/></g></svg>
-    <svg class="food-vector food-pizza" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m20 27 80 12-61 66L20 27Z"/><path d="M19 27c26-8 56-4 82 12l-7 9c-24-15-45-18-72-11"/><circle cx="46" cy="53" r="7"/><circle cx="66" cy="61" r="6"/><circle cx="42" cy="79" r="5"/></g></svg>
-    <svg class="food-vector food-leaf" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M28 96C3 61 35 19 98 18c7 60-32 96-70 78Zm-8 13 62-72M35 91l-2-27m17 10 27-1M59 61l-2-24"/></g></svg>
-    <svg class="food-vector food-burger" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 49a43 35 0 0 1 86 0H17Zm-3 12 17 7 19-7 19 7 18-7 17 7M18 80h84M20 92h80l-5 10H25l-5-10Z"/><path d="m39 30 2 3m17-10 2 3m17 5 2 3"/></g></svg>
-    <svg class="food-vector food-cutlery" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M28 15v25c0 13 24 13 24 0V15M40 15v90M89 15C70 28 70 55 89 58V15Zm0 43v47"/></g></svg>
-    <svg class="food-vector food-bowl" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 57h92a46 35 0 0 1-92 0Zm25 36v10h42V93M33 43c-10-10 10-13 0-25m24 25c-10-10 10-13 0-25m24 25c-10-10 10-13 0-25"/></g></svg>
+    <svg class="food-vector food-gift" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 48h84v57H18zM12 34h96v18H12zM60 34v71M60 34c-18 0-27-7-27-16 0-7 7-10 14-6 7 4 13 13 13 22Zm0 0c18 0 27-7 27-16 0-7-7-10-14-6-7 4-13 13-13 22Z"/></g></svg>
+    <svg class="food-vector food-star" viewBox="0 0 120 120" fill="none"><path d="m60 12 11 34 36 1-28 22 10 35-29-20-30 20 11-35-28-22 36-1 11-34Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+    <svg class="food-vector food-pencil" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m24 91 5-20 55-55 20 20-55 55-20 5Z"/><path d="m72 29 20 20M31 71l20 20M18 104l14-3"/></g></svg>
+    <svg class="food-vector food-bow" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M59 55C45 19 10 24 14 47c3 18 27 20 45 8M61 55c14-36 49-31 45-8-3 18-27 20-45 8M60 52v53M42 104h36M50 52h20v18H50z"/></g></svg>
+    <svg class="food-vector food-mug" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 32h60v42a30 30 0 0 1-60 0V32Zm60 9h12a14 14 0 0 1 0 28H84M18 101h72"/></g></svg>
+    <svg class="food-vector food-sparkle" viewBox="0 0 120 120" fill="none"><path d="M60 8 68 50l42 10-42 10-8 42-10-42-42-10 42-10 10-42Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
   `,
 })
 export class FoodBackdrop {

@@ -31,7 +31,7 @@ html {
 }
 body {
   margin: 0;
-  background: #fff;
+  background: radial-gradient(circle at 8% 12%, #ffe6f4 0, transparent 27%), radial-gradient(circle at 92% 42%, #efe4ff 0, transparent 24%), var(--brand-surface);
   color: #242b24;
   font-family: var(--brand-font);
   font-size: 16px;
@@ -129,12 +129,16 @@ textarea:focus {
 .brand-logo {
   display: block;
   flex: none;
-  width: 150px;
-  height: 80px;
+  width: 82px;
+  height: 82px;
   background-image: var(--brand-logo);
-  background-size: contain;
+  background-size: cover;
   background-repeat: no-repeat;
   background-position: center;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid #fff;
+  box-shadow: 0 5px 16px rgb(58 24 85 / 16%);
 }
 .site-header > .brand-logo {
   position: absolute;
@@ -510,6 +514,7 @@ footer {
   font-size: 12px;
 }
 footer .brand-logo {
+  width: 66px;
   height: 66px;
 }
 footer p {
@@ -775,8 +780,8 @@ dialog::backdrop {
     gap: 8px;
   }
   .site-header > .brand-logo {
-    width: 85px;
-    height: 65px;
+    width: 64px;
+    height: 64px;
   }
   .location-button {
     gap: 7px;
@@ -1602,23 +1607,23 @@ app-storefront { display: block; position: relative; isolation: isolate; }
 .food-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; color: var(--food-vector-primary); opacity: .2; }
 html:not([data-branding-ready]) .food-backdrop { opacity: 0; }
 .food-vector { position: absolute; width: clamp(80px, 10vw, 150px); height: auto; }
-.food-pizza, .food-bowl { color: var(--food-vector-accent); }
-.food-leaf { color: color-mix(in srgb, var(--food-vector-primary) 60%, var(--food-vector-accent)); }
-.food-coffee { top: 9%; left: -24px; }
-.food-pizza { top: 20%; right: -30px; }
-.food-leaf { top: 47%; left: -28px; width: clamp(90px, 13vw, 180px); }
-.food-burger { top: 61%; right: -36px; }
-.food-cutlery { top: 81%; left: 2%; width: 100px; }
-.food-bowl { top: 88%; right: 3%; width: 125px; }
+.food-star, .food-sparkle { color: var(--brand-accent); }
+.food-pencil, .food-bow { color: #72cdec; }
+.food-gift { top: 9%; left: -24px; color: #f2a3c8; }
+.food-star { top: 20%; right: -30px; }
+.food-pencil { top: 47%; left: -28px; width: clamp(90px, 13vw, 180px); }
+.food-bow { top: 61%; right: -36px; }
+.food-mug { top: 81%; left: 2%; width: 100px; color: #b39ce8; }
+.food-sparkle { top: 88%; right: 3%; width: 125px; }
 html { scroll-behavior: smooth; }
 @media (max-width: 600px) {
   .food-backdrop { opacity: .15; }
   .food-vector { width: 80px; }
-  .food-coffee { left: -35px; }
-  .food-pizza { right: -38px; }
-  .food-leaf { left: -35px; }
-  .food-burger { right: -38px; }
-  .food-cutlery, .food-bowl { display: none; }
+  .food-gift { left: -35px; }
+  .food-star { right: -38px; }
+  .food-pencil { left: -35px; }
+  .food-bow { right: -38px; }
+  .food-mug, .food-sparkle { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 /* Theme-colored scrollbars for checkout, fulfillment and shared dialogs. */

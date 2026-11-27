@@ -31,7 +31,10 @@ export class BusinessLogo {
       this.loaded.set('');
       const value = this.logo();
       if (!isPlatformBrowser(this.platform)) return;
-      if (!this.businessLoaded()) return;
+      // Configured storefront branding should load immediately, even before
+      // the business API response arrives. Keep the business-loaded flag for
+      // API-provided logos, but do not let it block a local configured logo.
+      if (!this.businessLoaded() && !value) return;
       this.theme.setBusiness(this.shortCode());
       if (!value) {
         this.theme.reset();
@@ -42,7 +45,7 @@ export class BusinessLogo {
       try {
         url = new URL(
           value,
-          value.startsWith('/storefront-api/')
+          value.startsWith('/')
             ? document.baseURI
             : new URL(environment.apiBaseUrl).origin,
         );
