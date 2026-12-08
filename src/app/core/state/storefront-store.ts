@@ -2,7 +2,7 @@ import { apiMessage } from '../api/api-message';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { StorefrontApi } from '../api/storefront-api';
-import { Business, Cart, Category, Product, DeliveryArea, CatalogVariant } from '../models/storefront.models';
+import { Business, Cart, Category, Product, DeliveryArea, CatalogVariant, CustomerProfile, LoyaltySummary, SavedAddress, PaymentTaxRule } from '../models/storefront.models';
 import { BUSINESS_CONFIG } from '../../config/business.config';
 import { DeliveryAddress } from '../../config/delivery-areas.config';
 import { BrandTheme } from './brand-theme';
@@ -20,6 +20,8 @@ export class StorefrontStore {
   readonly popularProducts = signal<Product[]>([]);
   readonly popularError = signal('');
   readonly deliveryMapping = signal<DeliveryArea | null>(null);
+  readonly paymentTaxRules = signal<PaymentTaxRule[]>([]);
+  readonly paymentTaxError = signal('');
   readonly deliveryCharge = computed(() => this.mode() === 'pickup' ? 0 : (this.deliveryMapping()?.deliveryCharges ?? null));
   readonly orderTotal = computed(() => {
     const fee = this.deliveryCharge();
@@ -49,7 +51,7 @@ export class StorefrontStore {
     const response = await this.api.syncProducts(
       businessId,
       locationId,
-      this.readLastSyncDate(locationId),
+      null,
     );
     const returnedDate =
       response && typeof response === 'object' && 'lastSyncDate' in response &&
@@ -75,6 +77,22 @@ export class StorefrontStore {
   readonly locations = computed(() =>
     (this.business()?.businessLocations ?? []).filter((l) => l.published && !l.deleted),
   );
+  paymentTaxRate(paymentMethod: 'Cash' | 'Card') {
+    const rule = this.paymentTaxRules().find(item => item.paymentMethod.toLowerCase() === paymentMethod.toLowerCase());
+    return Number.isFinite(rule?.taxPercentage) ? Number(rule!.taxPercentage) : null;
+  }
+  async loadPaymentTaxRules() {
+    const business = this.business();
+    const location = this.locationId();
+    if (!business || !location) return;
+    this.paymentTaxError.set('');
+    try {
+      this.paymentTaxRules.set(await this.api.activePaymentTaxRules(business.id, location));
+    } catch {
+      this.paymentTaxRules.set([]);
+      this.paymentTaxError.set('Payment taxes are temporarily unavailable.');
+    }
+  }
   readonly location = computed(() => this.locations().find((l) => l.id === this.locationId()));
   readonly deliveryLocationId = computed(() => this.deliveryMapping()?.businessLocationId || '');
   async useDelivery(refresh = false) {
@@ -198,6 +216,7 @@ export class StorefrontStore {
     this.mode.set(mode);
     if (mode === 'pickup') this.deliveryMapping.set(null);
     this.locationId.set(locationId);
+    await this.loadPaymentTaxRules();
     this.cart.set(null);
     this.guestToken.set('');
     this.sessionToken.set('');

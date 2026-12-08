@@ -11,10 +11,16 @@ import {
   Category,
   CheckoutRequest,
   CustomerSession,
+  CustomerProfile,
+  LoyaltySummary,
+  SavedAddress,
   Order,
   Product,
   DeliveryArea,
+  PaymentTaxRule,
   OrderTracking,
+  PromoQuote,
+  PromoCheckoutStatus,
 } from '../models/storefront.models';
 
 @Injectable({ providedIn: 'root' })
@@ -148,9 +154,28 @@ export class StorefrontApi {
     return { ...response.product, hasVariants, variants };
   }
   private normalizeCart(response: { cart: Omit<Cart, 'subtotal'> & { subTotal: number } }): Cart {
-    return { ...response.cart, subtotal: response.cart.subTotal,
-      items: response.cart.items.map(item => ({ ...item, imageUrl: item.imageUrl || this.savedImage(item.ecommerceProductId) })),
+    const cart = response.cart as Omit<Cart, 'subtotal'> & {
+      subTotal: number;
+      originalSubTotal?: number;
+      originalSubtotal?: number;
     };
+    const subtotal = cart.subTotal;
+    const originalSubtotal = cart.originalSubtotal ?? cart.originalSubTotal;
+    const discountAmount = cart.discountAmount ?? (
+      typeof originalSubtotal === 'number' && originalSubtotal > subtotal
+        ? originalSubtotal - subtotal
+        : 0
+    );
+    return { ...cart, subtotal, originalSubtotal, discountAmount,
+      items: cart.items.map(item => ({ ...item, imageUrl: item.imageUrl || this.savedImage(item.ecommerceProductId) })),
+    };
+  }
+  async quotePromoCode(cartId: string, guestToken: string, promoCode: string) {
+    return this.post<PromoQuote>(
+      `EcommerceCart/${encodeURIComponent(cartId)}/quote-promo-code`,
+      { promoCode },
+      this.guest(guestToken),
+    );
   }
   async createCart(businessId: string, businessLocationId: string, guestToken?: string) {
     return this.normalizeCart(
@@ -192,14 +217,73 @@ export class StorefrontApi {
     mobileNumber: string;
     otp: string;
     fullName: string;
-    email: string;
+    email?: string | null;
   }) {
     return this.post<CustomerSession>('EcommerceCustomer/verify-otp', body);
   }
-  async orders(b: string, token: string) {
+  async activePaymentTaxRules(businessId: string, businessLocationId: string) {
+    const response = await this.get<{ paymentTaxRules?: PaymentTaxRule[] } | PaymentTaxRule[]>(
+      'EcommercePaymentTaxRule/active',
+      new HttpParams().set('businessId', businessId).set('businessLocationId', businessLocationId),
+    );
+    return Array.isArray(response) ? response : (response.paymentTaxRules ?? []);
+  }
+  async customerMe(token: string) {
+    const response = await this.get<CustomerProfile | { customer: CustomerProfile }>(
+      'EcommerceCustomer/me', undefined, new HttpHeaders({ 'X-Customer-Session': token }),
+    );
+    return ('customer' in response ? response.customer : response) as CustomerProfile;
+  }
+  async loyaltySummary(token: string) {
+    const response = await this.get<LoyaltySummary | { loyalty: LoyaltySummary }>(
+      'EcommerceCustomer/loyalty-summary', undefined,
+      new HttpHeaders({ 'X-Customer-Session': token }),
+    );
+    return ('loyalty' in response ? response.loyalty : response) as LoyaltySummary;
+  }
+  async addresses(token: string) {
+    const response = await this.get<SavedAddress[] | { addresses: SavedAddress[] }>(
+      'EcommerceCustomer/addresses', undefined,
+      new HttpHeaders({ 'X-Customer-Session': token }),
+    );
+    return Array.isArray(response) ? response : response.addresses;
+  }
+  address(token: string, id: string) {
+    return this.get<SavedAddress>(
+      `EcommerceCustomer/addresses/${encodeURIComponent(id)}`, undefined,
+      new HttpHeaders({ 'X-Customer-Session': token }),
+    );
+  }
+  saveAddress(token: string, body: Omit<SavedAddress, 'id' | 'businessLocationId' | 'branchName' | 'deliveryCharges'>) {
+    return this.post<SavedAddress>('EcommerceCustomer/addresses', body,
+      new HttpHeaders({ 'X-Customer-Session': token }));
+  }
+  updateAddress(token: string, id: string, body: Omit<SavedAddress, 'id' | 'businessLocationId' | 'branchName' | 'deliveryCharges'>) {
+    return firstValueFrom(this.http.put<SavedAddress>(
+      `${this.base}/ecommerceService/EcommerceCustomer/addresses/${encodeURIComponent(id)}`,
+      body, { headers: new HttpHeaders({ 'X-Customer-Session': token }) },
+    ));
+  }
+  setDefaultAddress(token: string, id: string) {
+    return firstValueFrom(this.http.put(
+      `${this.base}/ecommerceService/EcommerceCustomer/addresses/${encodeURIComponent(id)}/set-default`,
+      {}, { headers: new HttpHeaders({ 'X-Customer-Session': token }) },
+    ));
+  }
+  deleteAddress(token: string, id: string) {
+    return firstValueFrom(this.http.delete(
+      `${this.base}/ecommerceService/EcommerceCustomer/addresses/${encodeURIComponent(id)}`,
+      { headers: new HttpHeaders({ 'X-Customer-Session': token }) },
+    ));
+  }
+  async orders(b: string, locationOrToken: string, maybeToken?: string) {
+    const locationId = maybeToken ? locationOrToken : '';
+    const token = maybeToken ?? locationOrToken;
+    let params = new HttpParams().set('businessId', b);
+    if (locationId) params = params.set('businessLocationId', locationId);
     const response = await this.get<Order[] | { orders: Order[] }>(
       'EcommerceCustomer/my-orders',
-      new HttpParams().set('businessId', b),
+      params,
       new HttpHeaders({ 'X-Customer-Session': token }),
     );
     return Array.isArray(response) ? response : response.orders;
@@ -215,5 +299,19 @@ export class StorefrontApi {
     let headers = this.guest(guest);
     if (session) headers = headers.set('X-Customer-Session', session);
     return readPlacedOrder(await this.post<unknown>('EcommerceOrder/place-order', body, headers));
+  }
+  async checkoutRaw(body: CheckoutRequest, guest: string, session?: string) {
+    let headers = this.guest(guest);
+    if (session) headers = headers.set('X-Customer-Session', session);
+    return this.post<unknown>('EcommerceOrder/place-order', body, headers);
+  }
+  async promoCheckoutStatus(cartId: string, guest: string, session?: string) {
+    let headers = this.guest(guest);
+    if (session) headers = headers.set('X-Customer-Session', session);
+    return this.get<PromoCheckoutStatus>(
+      `EcommerceOrder/promo-checkout/${encodeURIComponent(cartId)}`,
+      undefined,
+      headers,
+    );
   }
 }

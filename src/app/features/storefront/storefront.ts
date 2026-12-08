@@ -9,7 +9,7 @@ import { BUSINESS_CONFIG } from '../../config/business.config';
 import { Product, CatalogVariant } from '../../core/models/storefront.models';
 import { Modal } from '../../shared/components/modal';
 import { PREVIEW_PRODUCTS } from '../catalog/preview-data';
-import { Checkout } from '../checkout/checkout';
+import { PlaceOrder } from '../checkout/place-order';
 import { Account } from '../account/account';
 import { Reveal } from '../../shared/animations/reveal';
 import { DeliveryLocation } from '../fulfillment/delivery-location';
@@ -28,7 +28,7 @@ import { FoodBackdrop } from '../../shared/components/food-backdrop';
     CurrencyPipe,
     FormsModule,
     Modal,
-    Checkout,
+    PlaceOrder,
     Account,
     Reveal,
     ProductImageMotion,

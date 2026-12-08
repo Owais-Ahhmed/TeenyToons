@@ -12,6 +12,7 @@ export interface CheckoutDetails {
   area: string;
   city: string;
   notes: string;
+  paymentMethod?: 'Cash' | 'Card';
 }
 export function buildCheckoutRequest(
   details: CheckoutDetails,
@@ -28,8 +29,9 @@ export function buildCheckoutRequest(
       orderType: 'Pickup',
       customerName: details.customerName,
       customerMobile: details.customerMobile,
-      customerEmail: details.customerEmail,
+      ...(details.customerEmail.trim() ? { customerEmail: details.customerEmail.trim() } : {}),
       notes: details.notes,
+      ...(details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}),
     };
   }
   if (
@@ -46,9 +48,10 @@ export function buildCheckoutRequest(
     deliveryAreaId: deliveryArea.id,
     customerName: details.customerName,
     customerMobile: details.customerMobile,
-    customerEmail: details.customerEmail,
+    ...(details.customerEmail.trim() ? { customerEmail: details.customerEmail.trim() } : {}),
     deliveryAddress: details.deliveryAddress,
     notes: details.notes,
+    ...(details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}),
   };
 }
 export function readPlacedOrder(response: unknown): Order {

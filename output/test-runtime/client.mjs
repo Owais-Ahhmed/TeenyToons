@@ -14,11 +14,6 @@ import { inject, Injectable, signal } from "@angular/core";
 import { HttpClient, HttpHeaders, HttpParams } from "@angular/common/http";
 import { firstValueFrom, timeout } from "rxjs";
 
-// src/environments/environment.ts
-var environment = {
-  apiBaseUrl: "https://grocery-pos-api.retale.tech/apigateway"
-};
-
 // src/app/config/business.config.ts
 var BUSINESS_CONFIG = {
   shortCode: "TGH",
@@ -37,8 +32,9 @@ function buildCheckoutRequest(details, cartId, mode, location, deliveryArea) {
       orderType: "Pickup",
       customerName: details.customerName,
       customerMobile: details.customerMobile,
-      customerEmail: details.customerEmail,
-      notes: details.notes
+      ...details.customerEmail.trim() ? { customerEmail: details.customerEmail.trim() } : {},
+      notes: details.notes,
+      ...details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}
     };
   }
   if (!deliveryArea?.id || !Number.isFinite(deliveryArea.deliveryCharges) || deliveryArea.deliveryCharges < 0)
@@ -51,9 +47,10 @@ function buildCheckoutRequest(details, cartId, mode, location, deliveryArea) {
     deliveryAreaId: deliveryArea.id,
     customerName: details.customerName,
     customerMobile: details.customerMobile,
-    customerEmail: details.customerEmail,
+    ...details.customerEmail.trim() ? { customerEmail: details.customerEmail.trim() } : {},
     deliveryAddress: details.deliveryAddress,
-    notes: details.notes
+    notes: details.notes,
+    ...details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}
   };
 }
 function readPlacedOrder(response) {
@@ -78,7 +75,7 @@ function readTracking(response) {
 // src/app/core/api/storefront-api.ts
 var StorefrontApi = class {
   http = inject(HttpClient);
-  base = environment.apiBaseUrl;
+  base = "/storefront-api/api";
   cartImages = signal({});
   imageKey(id) {
     return `ecommerce:${BUSINESS_CONFIG.shortCode}:image:${id}`;
@@ -102,9 +99,13 @@ var StorefrontApi = class {
   business() {
     return firstValueFrom(
       this.http.get("/storefront-api/business", {
-        params: { code: BUSINESS_CONFIG.shortCode }
+        params: { code: BUSINESS_CONFIG.shortCode, _t: Date.now().toString() },
+        headers: new HttpHeaders({ "Cache-Control": "no-cache" }),
+        responseType: "text"
       })
-    );
+    ).then((raw) => JSON.parse(raw)).catch((e) => {
+      throw new Error(`business request failed: status=${e?.status ?? "unknown"} url=${e?.url ?? "unknown"} message=${e?.message ?? "unknown"}`);
+    });
   }
   scope(businessId, businessLocationId) {
     return new HttpParams().set("businessId", businessId).set("businessLocationId", businessLocationId);
@@ -239,10 +240,79 @@ var StorefrontApi = class {
   verifyOtp(body) {
     return this.post("EcommerceCustomer/verify-otp", body);
   }
-  async orders(b, token) {
+  async activePaymentTaxRules(businessId, businessLocationId) {
+    const response = await this.get(
+      "EcommercePaymentTaxRule/active",
+      new HttpParams().set("businessId", businessId).set("businessLocationId", businessLocationId)
+    );
+    return Array.isArray(response) ? response : response.paymentTaxRules ?? [];
+  }
+  async customerMe(token) {
+    const response = await this.get(
+      "EcommerceCustomer/me",
+      void 0,
+      new HttpHeaders({ "X-Customer-Session": token })
+    );
+    return "customer" in response ? response.customer : response;
+  }
+  async loyaltySummary(token) {
+    const response = await this.get(
+      "EcommerceCustomer/loyalty-summary",
+      void 0,
+      new HttpHeaders({ "X-Customer-Session": token })
+    );
+    return "loyalty" in response ? response.loyalty : response;
+  }
+  async addresses(token) {
+    const response = await this.get(
+      "EcommerceCustomer/addresses",
+      void 0,
+      new HttpHeaders({ "X-Customer-Session": token })
+    );
+    return Array.isArray(response) ? response : response.addresses;
+  }
+  address(token, id) {
+    return this.get(
+      `EcommerceCustomer/addresses/${encodeURIComponent(id)}`,
+      void 0,
+      new HttpHeaders({ "X-Customer-Session": token })
+    );
+  }
+  saveAddress(token, body) {
+    return this.post(
+      "EcommerceCustomer/addresses",
+      body,
+      new HttpHeaders({ "X-Customer-Session": token })
+    );
+  }
+  updateAddress(token, id, body) {
+    return firstValueFrom(this.http.put(
+      `${this.base}/ecommerceService/EcommerceCustomer/addresses/${encodeURIComponent(id)}`,
+      body,
+      { headers: new HttpHeaders({ "X-Customer-Session": token }) }
+    ));
+  }
+  setDefaultAddress(token, id) {
+    return firstValueFrom(this.http.put(
+      `${this.base}/ecommerceService/EcommerceCustomer/addresses/${encodeURIComponent(id)}/set-default`,
+      {},
+      { headers: new HttpHeaders({ "X-Customer-Session": token }) }
+    ));
+  }
+  deleteAddress(token, id) {
+    return firstValueFrom(this.http.delete(
+      `${this.base}/ecommerceService/EcommerceCustomer/addresses/${encodeURIComponent(id)}`,
+      { headers: new HttpHeaders({ "X-Customer-Session": token }) }
+    ));
+  }
+  async orders(b, locationOrToken, maybeToken) {
+    const locationId = maybeToken ? locationOrToken : "";
+    const token = maybeToken ?? locationOrToken;
+    let params = new HttpParams().set("businessId", b);
+    if (locationId) params = params.set("businessLocationId", locationId);
     const response = await this.get(
       "EcommerceCustomer/my-orders",
-      new HttpParams().set("businessId", b),
+      params,
       new HttpHeaders({ "X-Customer-Session": token })
     );
     return Array.isArray(response) ? response : response.orders;
@@ -380,6 +450,8 @@ var StorefrontStore = class {
   popularProducts = signal2([]);
   popularError = signal2("");
   deliveryMapping = signal2(null);
+  paymentTaxRules = signal2([]);
+  paymentTaxError = signal2("");
   deliveryCharge = computed(() => this.mode() === "pickup" ? 0 : this.deliveryMapping()?.deliveryCharges ?? null);
   orderTotal = computed(() => {
     const fee = this.deliveryCharge();
@@ -393,6 +465,12 @@ var StorefrontStore = class {
   preview = signal2(false);
   guestToken = signal2("");
   sessionToken = signal2("");
+  customer = signal2(null);
+  loyalty = signal2(null);
+  loyaltyError = signal2("");
+  addresses = signal2([]);
+  addressesLoading = signal2(false);
+  addressesError = signal2("");
   deliveryAddress = signal2(null);
   syncStorageKey(locationId) {
     return `ecommerce:${BUSINESS_CONFIG.shortCode}:${locationId}:product-sync`;
@@ -433,6 +511,22 @@ var StorefrontStore = class {
   locations = computed(
     () => (this.business()?.businessLocations ?? []).filter((l) => l.published && !l.deleted)
   );
+  paymentTaxRate(paymentMethod) {
+    const rule = this.paymentTaxRules().find((item) => item.paymentMethod.toLowerCase() === paymentMethod.toLowerCase());
+    return Number.isFinite(rule?.taxPercentage) ? Number(rule.taxPercentage) : null;
+  }
+  async loadPaymentTaxRules() {
+    const business = this.business();
+    const location = this.locationId();
+    if (!business || !location) return;
+    this.paymentTaxError.set("");
+    try {
+      this.paymentTaxRules.set(await this.api.activePaymentTaxRules(business.id, location));
+    } catch {
+      this.paymentTaxRules.set([]);
+      this.paymentTaxError.set("Payment taxes are temporarily unavailable.");
+    }
+  }
   location = computed(() => this.locations().find((l) => l.id === this.locationId()));
   deliveryLocationId = computed(() => this.deliveryMapping()?.businessLocationId || "");
   async useDelivery(refresh = false) {
@@ -472,7 +566,6 @@ var StorefrontStore = class {
       this.categories.set([]);
       this.catalogLoaded.set(false);
       this.guestToken.set("");
-      this.sessionToken.set("");
       this.fail(e);
       return false;
     } finally {
@@ -519,6 +612,7 @@ var StorefrontStore = class {
         }))
       };
       this.business.set(resolvedBusiness);
+      this.restoreCustomer();
       const heroBranch = resolvedBusiness.businessLocations.find((l) => !l.deleted && l.published);
       if (heroBranch) void this.api.products(resolvedBusiness.id, heroBranch.id).then((products) => {
         if (this.business()?.id === resolvedBusiness.id) this.heroProducts.set(products);
@@ -537,9 +631,9 @@ var StorefrontStore = class {
     this.mode.set(mode);
     if (mode === "pickup") this.deliveryMapping.set(null);
     this.locationId.set(locationId);
+    await this.loadPaymentTaxRules();
     this.cart.set(null);
     this.guestToken.set("");
-    this.sessionToken.set("");
     this.products.set([]);
     this.popularProducts.set([]);
     this.popularError.set("");
@@ -576,7 +670,7 @@ var StorefrontStore = class {
       } catch {
       }
       try {
-        this.sessionToken.set(sessionStorage.getItem(this.storageKey() + ":session") || "");
+        this.sessionToken.set(sessionStorage.getItem(this.sessionStorageKey()) || "");
       } catch {
       }
     } catch (e) {
@@ -679,9 +773,77 @@ var StorefrontStore = class {
   saveSession(token) {
     this.sessionToken.set(token);
     try {
-      sessionStorage.setItem(this.storageKey() + ":session", token);
+      sessionStorage.setItem(`ecommerce:${BUSINESS_CONFIG.shortCode}:session`, token);
     } catch {
     }
+    void this.restoreCustomer();
+  }
+  sessionStorageKey() {
+    return `ecommerce:${BUSINESS_CONFIG.shortCode}:session`;
+  }
+  async restoreCustomer() {
+    if (!this.business()) return;
+    if (!this.sessionToken()) {
+      try {
+        this.sessionToken.set(sessionStorage.getItem(this.sessionStorageKey()) || "");
+      } catch {
+      }
+    }
+    const token = this.sessionToken();
+    if (!token) return;
+    try {
+      this.customer.set(await this.api.customerMe(token));
+      this.loadLoyalty();
+      this.loadAddresses();
+    } catch (e) {
+      if (e instanceof HttpErrorResponse2 && e.status === 401) this.logout();
+    }
+  }
+  async loadLoyalty() {
+    const token = this.sessionToken();
+    if (!token) return;
+    this.loyaltyError.set("");
+    try {
+      this.loyalty.set(await this.api.loyaltySummary(token));
+    } catch (e) {
+      this.loyalty.set(null);
+      this.loyaltyError.set(e instanceof HttpErrorResponse2 && e.status === 502 ? "Loyalty temporarily unavailable." : "Loyalty details are temporarily unavailable.");
+    }
+  }
+  async loadAddresses() {
+    const token = this.sessionToken();
+    if (!token) return;
+    this.addressesLoading.set(true);
+    this.addressesError.set("");
+    try {
+      const rows = await this.api.addresses(token);
+      this.addresses.set(Array.isArray(rows) ? rows : []);
+    } catch (e) {
+      if (e instanceof HttpErrorResponse2 && e.status === 401) this.logout();
+      this.addressesError.set("Saved addresses are temporarily unavailable.");
+    } finally {
+      this.addressesLoading.set(false);
+    }
+  }
+  async selectSavedAddress(address) {
+    if (!address.businessLocationId || !address.deliveryAreaId) return false;
+    this.setDeliveryAddress({
+      deliveryAreaId: address.deliveryAreaId,
+      lat: address.latitude ?? null,
+      lng: address.longitude ?? null,
+      pinConfirmed: address.latitude != null && address.longitude != null,
+      city: address.city,
+      area: address.area
+    });
+    this.deliveryMapping.set({
+      id: address.deliveryAreaId,
+      areaName: address.area,
+      cityName: address.city,
+      businessLocationId: address.businessLocationId,
+      branchName: address.branchName || "",
+      deliveryCharges: Number(address.deliveryCharges ?? 0)
+    });
+    return this.locationId() === address.businessLocationId && !!this.cart() ? true : this.select("delivery", address.businessLocationId).then(() => this.locationId() === address.businessLocationId && !!this.cart());
   }
   completeOrder() {
     this.cart.set(null);
@@ -693,8 +855,12 @@ var StorefrontStore = class {
   }
   logout() {
     this.sessionToken.set("");
+    this.customer.set(null);
+    this.loyalty.set(null);
+    this.addresses.set([]);
+    this.loyaltyError.set("");
     try {
-      sessionStorage.removeItem(this.storageKey() + ":session");
+      sessionStorage.removeItem(this.sessionStorageKey());
     } catch {
     }
   }
@@ -750,6 +916,11 @@ import { HttpErrorResponse as HttpErrorResponse4 } from "@angular/common/http";
 
 // src/app/features/tracking/order-tracking.ts
 import { HubConnectionBuilder, HttpTransportType, LogLevel } from "@microsoft/signalr";
+
+// src/environments/environment.ts
+var environment = {
+  apiBaseUrl: "https://grocery-pos-api.retale.tech/apigateway"
+};
 
 // src/app/core/api/tracking-error.ts
 import { HttpErrorResponse as HttpErrorResponse3 } from "@angular/common/http";
@@ -1075,6 +1246,19 @@ var Checkout = class {
   deliveryCharge = computed3(
     () => this.pickup ? 0 : this.store.deliveryMapping()?.deliveryCharges ?? null
   );
+  paymentTaxRate() {
+    const method = this.form.controls.paymentMethod.value;
+    return this.store.paymentTaxRate(method === "card" ? "Card" : "Cash");
+  }
+  paymentTaxAmount() {
+    const rate = this.paymentTaxRate();
+    const subtotal = this.store.cart()?.subtotal ?? 0;
+    return rate === null ? 0 : subtotal * rate / 100;
+  }
+  payableTotal() {
+    const base = this.store.orderTotal();
+    return base === null ? null : base + this.paymentTaxAmount();
+  }
   busy = signal4(false);
   uncertain = signal4(false);
   error = signal4("");
@@ -1103,7 +1287,7 @@ var Checkout = class {
     try {
       const { paymentMethod, ...details } = this.form.getRawValue();
       const request = buildCheckoutRequest(
-        { ...details, notes: paymentMethod === "card" ? [this.paymentLabel(), details.notes].filter(Boolean).join("\n") : details.notes },
+        { ...details, paymentMethod: paymentMethod === "card" ? "Card" : "Cash", notes: paymentMethod === "card" ? [this.paymentLabel(), details.notes].filter(Boolean).join("\n") : details.notes },
         cart.cartId,
         this.pickup ? "pickup" : "delivery",
         this.store.location(),
@@ -1218,6 +1402,9 @@ Checkout = __decorateClass([
             </span>
           </label>
         </fieldset>
+        @if (store.paymentTaxError()) {
+          <p class="form-error" role="alert">{{ store.paymentTaxError() }}</p>
+        }
         <label class="field"
           >Order notes (optional)<textarea
             formControlName="notes"
@@ -1240,8 +1427,14 @@ Checkout = __decorateClass([
             <strong>{{ deliveryCharge() === null ? 'Unavailable' : (deliveryCharge() | currency: 'PKR' : 'Rs. ' : '1.0-2') }}</strong>
           </div>
         }
+        @if (paymentTaxRate() !== null) {
+          <div class="total-row">
+            <span>Payment tax ({{ paymentTaxRate() }}%)</span>
+            <strong>{{ paymentTaxAmount() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+          </div>
+        }
         @if (store.orderTotal() !== null) {
-          <div class="total-row"><strong>Total amount</strong><strong>{{ store.orderTotal() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong></div>
+          <div class="total-row"><strong>Total amount</strong><strong>{{ payableTotal() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong></div>
         }
         @if (error()) {
           <p class="form-error" role="alert">{{ error() }}</p>

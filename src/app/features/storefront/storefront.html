@@ -1,4 +1,5 @@
 <app-food-backdrop />
+<div class="storefront-shell" [class.checkout-active]="panel() === 'checkout'">
 <div class="announcement">GOOD FOOD. GREAT COMPANY. <span>Made fresh, just for you.</span></div>
 <header class="site-header">
   <button class="location-button" (click)="panel.set('fulfillment')">
@@ -54,6 +55,7 @@
     </button>
   </div>
 </header>
+@if (panel() !== 'checkout') {
 <main>
   <app-hero-slider
     [products]="store.preview() ? store.heroProducts() : (store.catalogLoaded() ? store.products() : store.heroProducts())"
@@ -265,6 +267,12 @@
     <button class="primary" (click)="browse()">Find your favourite ↗</button>
   </section>
 </main>
+} @else {
+  <main class="checkout-page" aria-label="Place order">
+    <button class="checkout-back" type="button" (click)="panel.set(null); browse()" aria-label="Back to menu">← Back to menu</button>
+    <app-place-order />
+  </main>
+}
 <footer>
   <button class="text-button" (click)="panel.set('tracking')">Track your order</button>
   <a
@@ -437,13 +445,6 @@
     }
   </app-modal>
 }
-@if (panel() === 'checkout') {
-  <app-modal
-    [title]="store.mode() === 'pickup' ? 'Complete your pickup order' : 'Almost at your doorstep'"
-    (dismiss)="panel.set(null)"
-    ><app-checkout
-  /></app-modal>
-}
 @if (panel() === 'account') {
   <app-modal title="Your orders" (dismiss)="panel.set(null)"><app-account /></app-modal>
 }
@@ -470,3 +471,4 @@
   </a>
 </div>
 <button class="floating-search-button" type="button" aria-label="Search menu" (click)="focusSearch()"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="2" /><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+</div>

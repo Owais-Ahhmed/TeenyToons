@@ -136,6 +136,7 @@ export class Account implements OnDestroy {
     try {
       const result = await this.store.api.verifyOtp({
         ...v,
+        email: v.email.trim() || null,
         businessId: this.store.business()!.id,
         businessLocationId: this.store.locationId(),
       });
@@ -154,6 +155,7 @@ export class Account implements OnDestroy {
     try {
       const result = await this.store.api.orders(
         this.store.business()!.id,
+        this.store.locationId(),
         this.store.sessionToken(),
       );
       if (!Array.isArray(result)) throw new Error();

@@ -6,8 +6,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CurrencyPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { StorefrontStore } from '../../core/state/storefront-store';
-import { Order } from '../../core/models/storefront.models';
-import { buildCheckoutRequest } from './checkout-request';
+import { Order, PromoCheckoutStatus, PromoQuote } from '../../core/models/storefront.models';
+import { buildCheckoutRequest, readPlacedOrder } from './checkout-request';
 import { OrderTracking } from '../tracking/order-tracking';
 @Component({
   selector: 'app-checkout',
@@ -31,8 +31,19 @@ import { OrderTracking } from '../tracking/order-tracking';
         [autoStart]="true"
       />
     } @else {
-      <form [formGroup]="form" (ngSubmit)="submit()">
-        <p class="muted">{{ pickup ? 'Pickup order' : 'Delivery order' }} · Guest checkout</p>
+      <form class="checkout-layout" [formGroup]="form" (ngSubmit)="submit()">
+        <section class="checkout-details-column">
+        <div class="checkout-heading">
+          <h3>Checkout</h3>
+        </div>
+        <div class="checkout-mode-banner">
+          <span class="checkout-mode-icon" aria-hidden="true">{{ pickup ? '📍' : '🚚' }}</span>
+          <div>
+            <p>This is a <strong>{{ pickup ? 'Pickup Order' : 'Delivery Order' }}</strong></p>
+            <small>Just a last step, please enter your details.</small>
+          </div>
+        </div>
+        <p class="muted checkout-legacy-intro">{{ pickup ? 'Pickup order' : 'Delivery order' }} · Guest checkout</p>
         @if (pickup) {
           <section class="pickup-summary">
             <small>PICKUP FROM</small><strong>{{ store.location()?.name }}</strong>
@@ -71,14 +82,15 @@ import { OrderTracking } from '../tracking/order-tracking';
             /></label>
           </div>
         }
-        <fieldset class="payment-options">
-          <legend>Payment method</legend>
+        <fieldset class="payment-options checkout-payment-options">
+          <legend>Payment information</legend>
+          <div class="payment-choice-grid">
           <label class="payment-choice"
             ><input
               type="radio"
               formControlName="paymentMethod"
               [value]="pickup ? 'pay-at-pickup' : 'cod'"
-            /><span
+            /><span class="payment-method-icon" aria-hidden="true">🛡️</span><span
               ><strong>{{ pickup ? 'Pay cash at pickup' : 'Cash on delivery' }}</strong
               ><small>{{
                 pickup
@@ -89,11 +101,15 @@ import { OrderTracking } from '../tracking/order-tracking';
           >
           <label class="payment-choice">
             <input type="radio" formControlName="paymentMethod" value="card" />
-            <span><strong>{{ pickup ? 'Pay by card at pickup' : 'Card on delivery' }}</strong>
+            <span class="payment-method-icon" aria-hidden="true">💳</span><span><strong>{{ pickup ? 'Pay by card at pickup' : 'Card on delivery' }}</strong>
               <small>{{ pickup ? 'Pay by card when you collect your order.' : 'Pay by card when your order arrives.' }}</small>
             </span>
           </label>
+          </div>
         </fieldset>
+        @if (store.paymentTaxError()) {
+          <p class="form-error" role="alert">{{ store.paymentTaxError() }}</p>
+        }
         <label class="field"
           >Order notes (optional)<textarea
             formControlName="notes"
@@ -101,29 +117,74 @@ import { OrderTracking } from '../tracking/order-tracking';
             maxlength="500"
           ></textarea>
         </label>
-        <div class="total-row">
-          <span>Subtotal</span
-          ><strong>{{ store.cart()?.subtotal | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
-        </div>
-        @if (pickup) {
-          <div class="total-row"><span>Delivery charges</span><strong>Rs. 0</strong></div>
-          <p class="muted">
-            You’ll pay at pickup. Your order remains unpaid until the restaurant collects payment.
-          </p>
-        } @else {
-          <div class="total-row">
-            <span>Delivery charges</span>
-            <strong>{{ deliveryCharge() === null ? 'Unavailable' : (deliveryCharge() | currency: 'PKR' : 'Rs. ' : '1.0-2') }}</strong>
+        <label class="field checkout-change-request">Change request<input formControlName="changeRequest" inputmode="numeric" placeholder="Rs.  500" /></label>
+        </section>
+        <section class="checkout-order-column">
+        <section class="promo-code-panel" aria-label="Promo code">
+          <label class="field">Promo or gift voucher<input formControlName="promoCode" placeholder="Enter promo code" autocomplete="off" /></label>
+          <button class="secondary" type="button" (click)="quotePromo()" [disabled]="busy() || !form.controls.promoCode.value.trim()">Apply</button>
+          @if (promoQuote(); as quote) {
+            <p class="promo-success" role="status">Voucher applied: {{ quote.promoDiscountAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }} off</p>
+          }
+          @if (promoError()) { <p class="form-error" role="alert">{{ promoError() }}</p> }
+        </section>
+        <section class="checkout-summary-panel" aria-label="Your order">
+          <div class="checkout-summary-heading"><h3>Your order</h3><span>{{ store.cart()?.itemCount || store.cart()?.items?.length || 0 }} item(s)</span></div>
+          <div class="checkout-items">
+            @for (item of store.cart()?.items || []; track item.id) {
+              <div class="checkout-item">
+                <img [src]="item.imageUrl || 'assets/product-placeholder.svg'" [alt]="item.productName" />
+                <div><strong>{{ item.quantity }} × {{ item.productName }}</strong><small>{{ item.unitPrice | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</small></div>
+                <strong>{{ item.lineTotal | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+              </div>
+            }
           </div>
-        }
-        @if (store.orderTotal() !== null) {
-          <div class="total-row"><strong>Total amount</strong><strong>{{ store.orderTotal() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong></div>
-        }
+          <section class="checkout-total-summary" aria-label="Order total">
+          @if (discountAmount() > 0) {
+            <div class="checkout-total-row">
+              <span class="checkout-total-icon" aria-hidden="true">▱</span><span>Discount</span>
+              <strong>-{{ discountAmount() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+            </div>
+          }
+          @if (promoQuote()?.promoDiscountAmount; as promoDiscount) {
+            <div class="checkout-total-row">
+              <span class="checkout-total-icon" aria-hidden="true">▱</span><span>Promo discount</span>
+              <strong>-{{ promoDiscount | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+            </div>
+          }
+          <div class="checkout-total-row">
+            <span class="checkout-total-icon" aria-hidden="true">▤</span>
+            <span>Tax ({{ paymentTaxRate() ?? 0 }}%)<small>{{ taxNote() }}</small></span>
+            <strong>{{ paymentTaxAmount() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+          </div>
+          <div class="checkout-total-row">
+            <span class="checkout-total-icon" aria-hidden="true">▱</span><span>Delivery Fee</span>
+            <strong>{{ pickup ? 'Rs. 0' : (deliveryCharge() === null ? 'Unavailable' : (deliveryCharge() | currency: 'PKR' : 'Rs. ' : '1.0-2')) }}</strong>
+          </div>
+          <div class="checkout-total-row checkout-total-row--grand">
+            <span class="checkout-total-icon" aria-hidden="true">▣</span><span>Total</span>
+            <strong>{{ payableTotal() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+          </div>
+          </section>
+        </section>
         @if (error()) {
           <p class="form-error" role="alert">{{ error() }}</p>
         }
+        @if (promoConfirmTotals(); as totals) {
+          <div class="promo-confirmation" role="alert">
+            <strong>Confirm updated voucher total</strong>
+            <p>Discount: {{ totals.promoDiscountAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }} · Tax: {{ totals.taxAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }} · Total: {{ totals.totalAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</p>
+            <small>Prices or voucher eligibility were recalculated by the server.</small>
+          </div>
+        }
+        @if (promoPending()) {
+          <p class="muted" role="status">Your voucher is being redeemed securely. Checking order status…</p>
+        }
+        @if (promoStatusRetry()) {
+          <button class="secondary" type="button" (click)="retryPromoStatus()" [disabled]="busy()">Check voucher status again</button>
+        }
         <button
-          class="primary full"
+          class="primary full checkout-submit"
           type="submit"
           [disabled]="
             busy() ||
@@ -133,9 +194,14 @@ import { OrderTracking } from '../tracking/order-tracking';
           "
         >
           {{
-            busy() ? 'Placing order…' : pickup ? 'Place pickup order ↗' : 'Place delivery order ↗'
+            busy() ? (promoPending() ? 'Confirming voucher…' : 'Placing order…') : promoConfirmTotals() ? 'Confirm voucher order ↗' : pickup ? 'Place pickup order ↗' : 'Place delivery order ↗'
           }}
         </button>
+        @if (pickup) {
+          <p class="muted checkout-payment-note">
+            You’ll pay at pickup. Your order remains unpaid until the restaurant collects payment.
+          </p>
+        }
         @if (form.touched && form.invalid) {
           <p class="form-error">
             {{
@@ -145,6 +211,7 @@ import { OrderTracking } from '../tracking/order-tracking';
             }}
           </p>
         }
+        </section>
       </form>
     }
   `,
@@ -156,9 +223,41 @@ export class Checkout {
   readonly deliveryCharge = computed(() =>
     this.pickup ? 0 : (this.store.deliveryMapping()?.deliveryCharges ?? null),
   );
+  originalSubtotal() {
+    const cart = this.store.cart();
+    return cart?.originalSubtotal ?? cart?.subtotal ?? 0;
+  }
+  discountAmount() {
+    const cart = this.store.cart();
+    return cart?.discountAmount ?? Math.max(0, this.originalSubtotal() - (cart?.subtotal ?? 0));
+  }
+  paymentTaxRate() {
+    const method = this.form.controls.paymentMethod.value;
+    return this.store.paymentTaxRate(method === 'card' ? 'Card' : 'Cash');
+  }
+  paymentTaxAmount() {
+    const rate = this.paymentTaxRate();
+    const taxableSubtotal = this.promoQuote()?.subTotal ?? (this.store.cart()?.subtotal ?? 0);
+    return rate === null ? 0 : taxableSubtotal * rate / 100;
+  }
+  taxNote() {
+    return this.form.controls.paymentMethod.value === 'card'
+      ? '*Pay online & enjoy the card tax rate.'
+      : '*Cash payment tax applies.';
+  }
+  payableTotal() {
+    const base = this.promoQuote()?.subTotal ?? this.store.cart()?.subtotal ?? null;
+    const fee = this.deliveryCharge();
+    return base === null || fee === null ? null : base + fee + this.paymentTaxAmount();
+  }
   readonly busy = signal(false);
   readonly uncertain = signal(false);
   readonly error = signal('');
+  readonly promoError = signal('');
+  readonly promoQuote = signal<PromoQuote | null>(null);
+  readonly promoConfirmTotals = signal<{ promoDiscountAmount: number; taxAmount: number; totalAmount: number } | null>(null);
+  readonly promoPending = signal(false);
+  readonly promoStatusRetry = signal(false);
   readonly order = signal<Order | null>(null);
   readonly form = this.fb.nonNullable.group({
     customerName: ['', [Validators.required, Validators.pattern(/\S/)]],
@@ -168,12 +267,27 @@ export class Checkout {
     area: [this.store.deliveryAddress()?.area || '', this.pickup ? [] : [Validators.required]],
     city: [this.store.deliveryAddress()?.city || '', this.pickup ? [] : [Validators.required]],
     notes: [''],
+    changeRequest: [''],
+    promoCode: [''],
     paymentMethod: [this.pickup ? 'pay-at-pickup' : 'cod', [Validators.required, Validators.pattern(this.pickup ? /^(pay-at-pickup|card)$/ : /^(cod|card)$/)]],
   });
   paymentLabel() {
     return this.form.controls.paymentMethod.value === 'card'
       ? (this.pickup ? 'Pay by card at pickup' : 'Card on delivery')
       : (this.pickup ? 'Pay cash at pickup' : 'Cash on delivery');
+  }
+  async quotePromo() {
+    const code = this.form.controls.promoCode.value.trim();
+    const cart = this.store.cart();
+    if (!code || !cart) return;
+    this.busy.set(true); this.promoError.set(''); this.promoConfirmTotals.set(null);
+    try {
+      this.promoQuote.set(await this.store.api.quotePromoCode(cart.cartId, this.store.guestToken(), code));
+      this.promoStatusRetry.set(false);
+    } catch (e) {
+      this.promoQuote.set(null);
+      this.promoError.set(apiMessage(e) ?? 'This promo code could not be applied.');
+    } finally { this.busy.set(false); }
   }
   async submit() {
     this.form.markAllAsTouched();
@@ -189,25 +303,61 @@ export class Checkout {
     this.busy.set(true);
     this.error.set('');
     try {
-      const { paymentMethod, ...details } = this.form.getRawValue();
+      const { paymentMethod, changeRequest, promoCode: rawPromoCode, ...details } = this.form.getRawValue();
+      const promoCode = rawPromoCode.trim();
       const request = buildCheckoutRequest(
-        { ...details, notes: paymentMethod === 'card'
-          ? [this.paymentLabel(), details.notes].filter(Boolean).join('\n')
-          : details.notes },
+      { ...details, paymentMethod: paymentMethod === 'card' ? 'Card' : 'Cash', notes: [
+          paymentMethod === 'card' ? this.paymentLabel() : '',
+          details.notes,
+          changeRequest.trim() ? `Change request: ${changeRequest.trim()}` : '',
+        ].filter(Boolean).join('\n') },
         cart.cartId,
         this.pickup ? 'pickup' : 'delivery',
         this.store.location(),
         this.pickup ? null : this.store.deliveryMapping(),
       );
-      const placed = await this.store.api.checkout(
-        request,
-        this.store.guestToken(),
-        this.store.sessionToken(),
-      );
+      if (promoCode && !this.promoQuote()) {
+        await this.quotePromo();
+        this.error.set('Review the voucher discount, then place the order again.');
+        return;
+      }
+      const requestWithPromo = promoCode ? {
+        ...request,
+        promoCode,
+        ...(this.promoQuote() ? { expectedPromoDiscount: this.promoQuote()!.promoDiscountAmount } : {}),
+        ...(this.promoConfirmTotals() ? { expectedTotalAmount: this.promoConfirmTotals()!.totalAmount } : {}),
+      } : request;
+      let placed: Order;
+      if (!promoCode) {
+        placed = await this.store.api.checkout(requestWithPromo, this.store.guestToken(), this.store.sessionToken());
+      } else {
+        const response = await this.store.api.checkoutRaw(requestWithPromo, this.store.guestToken(), this.store.sessionToken());
+        if ((response as PromoCheckoutStatus).status === 'PromoPending') {
+          this.promoPending.set(true);
+          placed = await this.pollPromoCheckout(cart.cartId);
+        } else {
+          placed = readPlacedOrder(response);
+        }
+      }
       saveRecentOrder(BUSINESS_CONFIG.shortCode, placed.orderNumber);
       this.order.set(placed);
       this.store.completeOrder();
     } catch (e) {
+      const promoConflict = !!this.form.controls.promoCode.value.trim() && e instanceof HttpErrorResponse && e.status === 409 && e.error && typeof e.error.totalAmount === 'number';
+      if (promoConflict) {
+        this.promoConfirmTotals.set({
+          promoDiscountAmount: Number(e.error.promoDiscountAmount ?? 0),
+          taxAmount: Number(e.error.taxAmount ?? 0),
+          totalAmount: Number(e.error.totalAmount),
+        });
+        this.error.set('The voucher total changed. Confirm the recalculated amount to continue.');
+        return;
+      }
+      if (this.form.controls.promoCode.value.trim() && e instanceof HttpErrorResponse && e.status === 503) {
+        this.promoStatusRetry.set(true);
+        this.error.set('Voucher redemption is still processing. Check the voucher status again.');
+        return;
+      }
       const rejected = e instanceof HttpErrorResponse && e.status >= 400 && e.status < 500;
       if (rejected) {
         this.error.set(apiMessage(e) ?? 'The order was not accepted. Check your details and try again.');
@@ -220,5 +370,36 @@ export class Checkout {
     } finally {
       this.busy.set(false);
     }
+  }
+  private async pollPromoCheckout(cartId: string): Promise<Order> {
+    const delays = [2000, 4000, 8000];
+    let attempt = 0;
+    try {
+      while (true) {
+        const status = await this.store.api.promoCheckoutStatus(cartId, this.store.guestToken(), this.store.sessionToken());
+        if (status.status === 'PromoRejected') {
+          await this.store.select(this.pickup ? 'pickup' : 'delivery', this.store.locationId());
+          throw new Error('The voucher was rejected. Your cart has been restored without the voucher.');
+        }
+        if (status.order) return readPlacedOrder(status.order);
+        await new Promise(resolve => setTimeout(resolve, delays[attempt++] ?? 15000));
+      }
+    } finally {
+      this.promoPending.set(false);
+    }
+  }
+  async retryPromoStatus() {
+    const cart = this.store.cart();
+    if (!cart) return;
+    this.busy.set(true); this.promoPending.set(true); this.promoStatusRetry.set(false); this.error.set('');
+    try {
+      const placed = await this.pollPromoCheckout(cart.cartId);
+      saveRecentOrder(BUSINESS_CONFIG.shortCode, placed.orderNumber);
+      this.order.set(placed);
+      this.store.completeOrder();
+    } catch (e) {
+      this.promoStatusRetry.set(e instanceof HttpErrorResponse && e.status === 503);
+      this.error.set(apiMessage(e) ?? 'Voucher redemption is still processing. Try checking its status again.');
+    } finally { this.busy.set(false); }
   }
 }

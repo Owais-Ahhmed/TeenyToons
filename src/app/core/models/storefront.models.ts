@@ -39,6 +39,12 @@ export interface Product {
   isAvailable?: boolean;
   maxOrderQuantity?: number;
   isPopular?: boolean;
+  discountId?: string | null;
+  discountName?: string | null;
+  discountPercentage?: number;
+  discountAmount?: number;
+  discountStartDate?: string | null;
+  discountEndDate?: string | null;
 }
 export interface CartItem {
   imageUrl?: string;
@@ -49,6 +55,11 @@ export interface CartItem {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  originalUnitPrice?: number;
+  discountAmount?: number;
+  discountId?: string | null;
+  discountName?: string | null;
+  discountPercentage?: number;
 }
 export interface ProductVariant {
   id: string;
@@ -62,15 +73,69 @@ export interface Cart {
   subtotal: number;
   itemCount: number;
   items: CartItem[];
+  originalSubtotal?: number;
+  discountAmount?: number;
+  productDiscountAmount?: number;
+  promoDiscountType?: string | null;
+  promoDiscountValue?: number | null;
+  promoDiscountAmount?: number;
+  promoCode?: string | null;
 }
 export interface CustomerSession {
   customerSessionToken: string;
 }
+export interface CustomerProfile {
+  id: string;
+  posCustomerId?: string | null;
+  groceryCustomerLinked?: boolean;
+  mobileNumber: string;
+  fullName: string;
+  email?: string | null;
+}
+export interface LoyaltySummary {
+  pointsBalance: number;
+  pointsPerCurrencyUnit?: number;
+  minimumRedeemPoints: number;
+  availableCashValue: number;
+  loyaltyProgramName?: string | null;
+  membershipTierName?: string | null;
+  membershipTierCode?: string | null;
+  currency?: string | null;
+  canRedeem: boolean;
+}
+export interface SavedAddress {
+  id: string;
+  label: string;
+  address: string;
+  deliveryAreaId: string;
+  area: string;
+  city: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  isDefault: boolean;
+  businessLocationId?: string;
+  branchName?: string;
+  deliveryCharges?: number;
+}
 export interface Order {
+  id?: string;
   orderNumber: string;
   status?: string;
   orderStatus?: string;
   grandTotal?: number;
+  subTotal?: number;
+  discountAmount?: number;
+  taxRuleId?: string | null;
+  taxRate?: number;
+  taxAmount?: number;
+  deliveryCharges?: number;
+  totalAmount?: number;
+  paymentMethod?: 'Cash' | 'Card' | string;
+  paymentStatus?: string;
+  loyaltySyncStatus?: string;
+  loyaltyUserId?: string | null;
+  loyaltySyncError?: string | null;
+  externalWebhookStatus?: string;
   items?: CartItem[];
 }
 export interface CheckoutRequest {
@@ -81,10 +146,31 @@ export interface CheckoutRequest {
   deliveryAddress?: string;
   area?: string;
   city?: string;
-  customerEmail: string;
+  customerEmail?: string | null;
   notes: string;
-  deliveryCharges?: number;
   deliveryAreaId?: string | null;
+  paymentMethod?: 'Cash' | 'Card';
+  promoCode?: string;
+  expectedPromoDiscount?: number;
+  expectedTotalAmount?: number;
+}
+export interface PromoQuote {
+  previewOnly: boolean;
+  cartId: string;
+  originalSubTotal: number;
+  productDiscountAmount: number;
+  merchandiseSubTotal: number;
+  promoDiscountType?: string | null;
+  promoDiscountValue?: number | null;
+  promoDiscountAmount: number;
+  discountAmount: number;
+  subTotal: number;
+}
+export interface PromoCheckoutStatus {
+  message?: string;
+  cartId: string;
+  status: 'PromoPending' | 'PromoRejected' | string;
+  order?: Order;
 }
 export interface DeliveryArea {
   id: string;
@@ -94,6 +180,16 @@ export interface DeliveryArea {
   branchName: string;
   deliveryCharges: number;
   displayOrder?: number;
+}
+export interface PaymentTaxRule {
+  id: string;
+  businessId: string;
+  businessLocationId: string;
+  paymentMethod: 'Cash' | 'Card' | string;
+  taxPercentage: number;
+  effectiveFromUtc?: string | null;
+  effectiveToUtc?: string | null;
+  isActive?: boolean;
 }
 export interface OrderTracking {
   orderId?: string;
