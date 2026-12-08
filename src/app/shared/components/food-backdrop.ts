@@ -12,6 +12,9 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
     <svg class="food-vector food-bow" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M59 55C45 19 10 24 14 47c3 18 27 20 45 8M61 55c14-36 49-31 45-8-3 18-27 20-45 8M60 52v53M42 104h36M50 52h20v18H50z"/></g></svg>
     <svg class="food-vector food-mug" viewBox="0 0 120 120" fill="none"><g stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 32h60v42a30 30 0 0 1-60 0V32Zm60 9h12a14 14 0 0 1 0 28H84M18 101h72"/></g></svg>
     <svg class="food-vector food-sparkle" viewBox="0 0 120 120" fill="none"><path d="M60 8 68 50l42 10-42 10-8 42-10-42-42-10 42-10 10-42Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+    <svg class="food-vector tgh-vector tgh-cup" viewBox="0 0 120 120" fill="none"><path d="M25 30h63v42a31 31 0 0 1-63 0V30Zm63 10h10a14 14 0 0 1 0 28H88M18 103h78" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <svg class="food-vector tgh-vector tgh-leaf" viewBox="0 0 120 120" fill="none"><path d="M99 18C57 17 26 34 24 67c-1 19 13 30 31 27 31-4 43-33 44-76Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M20 101c18-25 36-42 67-65" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+    <svg class="food-vector tgh-vector tgh-croissant" viewBox="0 0 120 120" fill="none"><path d="M18 72c8-28 27-43 42-43s34 15 42 43c-18 13-66 13-84 0Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M35 68c4-13 10-22 18-28m-2 30c4-15 11-24 19-30m-2 30c4-12 10-19 16-25" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M28 85h64" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
   `,
 })
 export class FoodBackdrop {

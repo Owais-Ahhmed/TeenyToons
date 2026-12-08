@@ -1,0 +1,15 @@
+:root {
+  --theme-brand-primary: #e7469b;
+  --theme-brand-dark: #3a1855;
+  --theme-brand-accent: #f2cf58;
+  --theme-brand-surface: #fff3fb;
+  --client-food-vector-secondary: #72cdec;
+  --client-food-vector-gift: #f2a3c8;
+  --client-food-vector-mug: #b39ce8;
+  --brand-logo: url('/branding/teeneytoons/logo.jpg');
+  --hero-image: linear-gradient(120deg, #3a1855, #b83b9a);
+  --hero-image-1: var(--hero-image);
+  --hero-image-2: url('https://images.unsplash.com/photo-1645112411341-6c4fd023714a?auto=format&fit=crop&w=1600&q=85');
+  --hero-image-3: url('https://images.unsplash.com/photo-1579751626657-72bc17010498?auto=format&fit=crop&w=1600&q=85');
+  --brand-font: 'Changa One', sans-serif;
+}

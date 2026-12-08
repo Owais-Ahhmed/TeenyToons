@@ -42,7 +42,7 @@
     class="brand-logo"
     appBusinessLogo
     [businessLoaded]="!!store.business()"
-    [logo]="config.logo"
+    [logo]="config.logo || store.business()?.logo"
     [businessName]="store.business()?.name || 'Your restaurant'"
     [shortCode]="store.business()?.shortCode || config.shortCode"
     href="/"
@@ -280,7 +280,7 @@
     href="/"
     appBusinessLogo
     [businessLoaded]="!!store.business()"
-    [logo]="config.logo"
+      [logo]="config.logo || store.business()?.logo"
     [businessName]="store.business()?.name || 'Your restaurant'"
     [shortCode]="store.business()?.shortCode || config.shortCode"
   ></a>
@@ -403,7 +403,10 @@
           </div>
         </article>
       }
-      <button class="cart-add-more" type="button" (click)="addMoreItems()"><span aria-hidden="true">＋</span> Add more items</button>
+      <div class="cart-actions-row">
+        <button class="cart-add-more" type="button" (click)="addMoreItems()"><span aria-hidden="true">＋</span> Add more items</button>
+        <button class="cart-clear" type="button" (click)="store.clearCart()" [disabled]="store.busy()">Clear cart</button>
+      </div>
       @if (cartSuggestions().length) {
         <section class="cart-suggestions" aria-label="Suggested items">
           <div class="cart-suggestions-heading">

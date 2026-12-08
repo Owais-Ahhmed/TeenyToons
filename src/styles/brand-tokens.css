@@ -1,10 +1,13 @@
-/* Automatic logo colors are defaults. Client overrides always take precedence. */
+/* Explicit client/flavor theme tokens take precedence over optional logo-derived colors. */
 :root {
-  --brand-primary: var(--client-brand-primary, var(--auto-brand-primary, var(--theme-brand-primary, #444444)));
-  --brand-dark: var(--client-brand-dark, var(--auto-brand-dark, var(--theme-brand-dark, #222222)));
-  --brand-accent: var(--client-brand-accent, var(--auto-brand-accent, var(--theme-brand-accent, #999999)));
-  --brand-surface: var(--client-brand-surface, var(--auto-brand-surface, var(--theme-brand-surface, #f7f7f7)));
-  --brand-font: var(--client-brand-font, 'Segoe UI', sans-serif);
+  --brand-primary: var(--client-brand-primary, var(--theme-brand-primary, var(--auto-brand-primary, #444444)));
+  --brand-dark: var(--client-brand-dark, var(--theme-brand-dark, var(--auto-brand-dark, #222222)));
+  --brand-accent: var(--client-brand-accent, var(--theme-brand-accent, var(--auto-brand-accent, #999999)));
+  --brand-surface: var(--client-brand-surface, var(--theme-brand-surface, var(--auto-brand-surface, #f7f7f7)));
+  --brand-font: var(--client-brand-font, var(--theme-brand-font, 'Segoe UI', sans-serif));
   --food-vector-primary: var(--client-food-vector-primary, color-mix(in srgb, var(--brand-primary) 75%, var(--brand-dark)));
   --food-vector-accent: var(--client-food-vector-accent, color-mix(in srgb, var(--brand-accent) 35%, var(--brand-primary)));
+  --food-vector-secondary: var(--client-food-vector-secondary, color-mix(in srgb, var(--brand-accent) 55%, var(--brand-primary)));
+  --food-vector-gift: var(--client-food-vector-gift, color-mix(in srgb, var(--brand-accent) 70%, white));
+  --food-vector-mug: var(--client-food-vector-mug, color-mix(in srgb, var(--brand-primary) 45%, white));
 }

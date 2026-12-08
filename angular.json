@@ -50,7 +50,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.css", "src/styles/client-overrides.css"],
+            "styles": ["src/styles.css", "src/styles/theme.css", "src/styles/client-overrides.css"],
             "server": "src/main.server.ts",
             "outputMode": "server",
             "security": {
@@ -80,6 +80,28 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "tgh": {
+              "outputPath": "dist/restaurant-storefront-tgh",
+              "index": "src/index.tgh.html",
+              "styles": ["src/styles.css", "src/styles/theme.tgh.css", "src/styles/client-overrides.css"],
+              "fileReplacements": [
+                {
+                  "replace": "src/app/config/business.config.ts",
+                  "with": "src/app/config/business.config.tgh.ts"
+                }
+              ]
+            },
+            "ttn": {
+              "outputPath": "dist/restaurant-storefront-ttn",
+              "index": "src/index.ttn.html",
+              "styles": ["src/styles.css", "src/styles/theme.ttn.css", "src/styles/client-overrides.css"],
+              "fileReplacements": [
+                {
+                  "replace": "src/app/config/business.config.ts",
+                  "with": "src/app/config/business.config.ttn.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -92,6 +114,12 @@
             },
             "development": {
               "buildTarget": "restaurant-storefront:build:development"
+            },
+            "tgh": {
+              "buildTarget": "restaurant-storefront:build:development,tgh"
+            },
+            "ttn": {
+              "buildTarget": "restaurant-storefront:build:development,ttn"
             }
           },
           "defaultConfiguration": "development"

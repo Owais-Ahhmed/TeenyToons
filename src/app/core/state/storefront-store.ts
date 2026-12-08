@@ -339,6 +339,22 @@ export class StorefrontStore {
       this.busy.set(false);
     }
   }
+  async clearCart() {
+    const cart = this.cart();
+    if (!cart || !cart.items.length || this.busy()) return;
+    this.busy.set(true);
+    try {
+      for (const item of cart.items) {
+        await this.api.remove(cart.cartId, this.guestToken(), item.id);
+      }
+      this.cart.set(await this.api.cart(cart.cartId, this.guestToken()));
+      this.error.set('');
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
   private async loadPopular(businessId: string, locationId: string) {
     try {
       const products = await this.api.popularProducts(businessId, locationId);

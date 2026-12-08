@@ -83,7 +83,14 @@ import { OrderTracking as TrackingStatus } from '../../core/models/storefront.mo
         } @else {
           <ol class="tracking-steps">
             @for (step of steps(); track step; let i = $index) {
-              <li [class.complete]="i <= stepIndex()">{{ statusLabel(step) }}</li>
+              <li
+                [class.completed]="i < stepIndex()"
+                [class.latest]="i === stepIndex()"
+                [attr.aria-current]="i === stepIndex() ? 'step' : null"
+              >
+                @if (i < stepIndex()) { <span class="tracking-step-check" aria-hidden="true">✓</span> }
+                <span>{{ statusLabel(step) }}</span>
+              </li>
             }
           </ol>
         }

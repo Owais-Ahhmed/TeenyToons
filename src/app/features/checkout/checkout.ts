@@ -6,7 +6,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CurrencyPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { StorefrontStore } from '../../core/state/storefront-store';
-import { Order, PromoCheckoutStatus, PromoQuote } from '../../core/models/storefront.models';
+import { CheckoutRequest, Order, PromoCheckoutStatus, PromoQuote } from '../../core/models/storefront.models';
 import { buildCheckoutRequest, readPlacedOrder } from './checkout-request';
 import { OrderTracking } from '../tracking/order-tracking';
 @Component({
@@ -121,8 +121,10 @@ import { OrderTracking } from '../tracking/order-tracking';
         </section>
         <section class="checkout-order-column">
         <section class="promo-code-panel" aria-label="Promo code">
-          <label class="field">Promo or gift voucher<input formControlName="promoCode" placeholder="Enter promo code" autocomplete="off" /></label>
-          <button class="secondary" type="button" (click)="quotePromo()" [disabled]="busy() || !form.controls.promoCode.value.trim()">Apply</button>
+          <label class="field">Promo or gift voucher<input formControlName="promoCode" (input)="promoCodeChanged()" placeholder="Enter promo code" autocomplete="off" /></label>
+          <button class="secondary" type="button" (click)="promoQuote() ? removePromo() : quotePromo()" [disabled]="busy() || (!promoQuote() && !form.controls.promoCode.value.trim())">
+            {{ promoQuote() ? 'Remove voucher' : 'Apply' }}
+          </button>
           @if (promoQuote(); as quote) {
             <p class="promo-success" role="status">Voucher applied: {{ quote.promoDiscountAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }} off</p>
           }
@@ -170,13 +172,6 @@ import { OrderTracking } from '../tracking/order-tracking';
         @if (error()) {
           <p class="form-error" role="alert">{{ error() }}</p>
         }
-        @if (promoConfirmTotals(); as totals) {
-          <div class="promo-confirmation" role="alert">
-            <strong>Confirm updated voucher total</strong>
-            <p>Discount: {{ totals.promoDiscountAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }} · Tax: {{ totals.taxAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }} · Total: {{ totals.totalAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</p>
-            <small>Prices or voucher eligibility were recalculated by the server.</small>
-          </div>
-        }
         @if (promoPending()) {
           <p class="muted" role="status">Your voucher is being redeemed securely. Checking order status…</p>
         }
@@ -189,12 +184,13 @@ import { OrderTracking } from '../tracking/order-tracking';
           [disabled]="
             busy() ||
             uncertain() ||
+            form.invalid ||
             (!pickup && deliveryCharge() === null) ||
             !store.cart()?.items?.length
           "
         >
           {{
-            busy() ? (promoPending() ? 'Confirming voucher…' : 'Placing order…') : promoConfirmTotals() ? 'Confirm voucher order ↗' : pickup ? 'Place pickup order ↗' : 'Place delivery order ↗'
+            busy() ? (promoPending() ? 'Applying voucher…' : 'Placing order…') : pickup ? 'Place pickup order ↗' : 'Place delivery order ↗'
           }}
         </button>
         @if (pickup) {
@@ -237,7 +233,8 @@ export class Checkout {
   }
   paymentTaxAmount() {
     const rate = this.paymentTaxRate();
-    const taxableSubtotal = this.promoQuote()?.subTotal ?? (this.store.cart()?.subtotal ?? 0);
+    // Tax is calculated from original product prices, before item or voucher discounts.
+    const taxableSubtotal = this.promoQuote()?.originalSubTotal ?? this.originalSubtotal();
     return rate === null ? 0 : taxableSubtotal * rate / 100;
   }
   taxNote() {
@@ -255,7 +252,6 @@ export class Checkout {
   readonly error = signal('');
   readonly promoError = signal('');
   readonly promoQuote = signal<PromoQuote | null>(null);
-  readonly promoConfirmTotals = signal<{ promoDiscountAmount: number; taxAmount: number; totalAmount: number } | null>(null);
   readonly promoPending = signal(false);
   readonly promoStatusRetry = signal(false);
   readonly order = signal<Order | null>(null);
@@ -276,13 +272,43 @@ export class Checkout {
       ? (this.pickup ? 'Pay by card at pickup' : 'Card on delivery')
       : (this.pickup ? 'Pay cash at pickup' : 'Cash on delivery');
   }
+  promoCodeChanged() {
+    // An edited code must be applied again; never reuse the previous quote.
+    if (this.promoQuote()) this.promoQuote.set(null);
+    this.promoError.set('');
+  }
+  removePromo() {
+    this.form.controls.promoCode.setValue('');
+    this.promoQuote.set(null);
+    this.promoError.set('');
+    this.promoStatusRetry.set(false);
+    this.error.set('');
+  }
   async quotePromo() {
     const code = this.form.controls.promoCode.value.trim();
     const cart = this.store.cart();
     if (!code || !cart) return;
-    this.busy.set(true); this.promoError.set(''); this.promoConfirmTotals.set(null);
+    this.busy.set(true); this.promoError.set('');
     try {
-      this.promoQuote.set(await this.store.api.quotePromoCode(cart.cartId, this.store.guestToken(), code));
+      const quote = await this.store.api.quotePromoCode(cart.cartId, this.store.guestToken(), code);
+      const productTotal = Number(
+        quote.merchandiseSubTotal ?? quote.originalSubTotal ?? quote.subTotal ?? cart.subtotal ?? 0,
+      );
+      const voucherDiscount = Number(quote.promoDiscountAmount ?? 0);
+      if (
+        !Number.isFinite(productTotal) ||
+        productTotal < 0 ||
+        !Number.isFinite(voucherDiscount) ||
+        voucherDiscount < 0 ||
+        voucherDiscount > productTotal
+      ) {
+        this.promoQuote.set(null);
+        this.promoError.set(
+          `This voucher discount (Rs. ${Math.max(0, voucherDiscount).toFixed(0)}) is greater than your product total (Rs. ${Math.max(0, productTotal).toFixed(0)}). Add more products or remove the voucher.`,
+        );
+        return;
+      }
+      this.promoQuote.set(quote);
       this.promoStatusRetry.set(false);
     } catch (e) {
       this.promoQuote.set(null);
@@ -318,26 +344,21 @@ export class Checkout {
       );
       if (promoCode && !this.promoQuote()) {
         await this.quotePromo();
-        this.error.set('Review the voucher discount, then place the order again.');
+        if (this.promoQuote()) this.error.set('Review the voucher discount, then place the order again.');
         return;
       }
       const requestWithPromo = promoCode ? {
         ...request,
         promoCode,
         ...(this.promoQuote() ? { expectedPromoDiscount: this.promoQuote()!.promoDiscountAmount } : {}),
-        ...(this.promoConfirmTotals() ? { expectedTotalAmount: this.promoConfirmTotals()!.totalAmount } : {}),
       } : request;
       let placed: Order;
       if (!promoCode) {
         placed = await this.store.api.checkout(requestWithPromo, this.store.guestToken(), this.store.sessionToken());
       } else {
-        const response = await this.store.api.checkoutRaw(requestWithPromo, this.store.guestToken(), this.store.sessionToken());
-        if ((response as PromoCheckoutStatus).status === 'PromoPending') {
-          this.promoPending.set(true);
-          placed = await this.pollPromoCheckout(cart.cartId);
-        } else {
-          placed = readPlacedOrder(response);
-        }
+        // If the server recalculates the voucher total, accept that result and
+        // retry internally. The customer should not need a second click.
+        placed = await this.placePromoOrder(requestWithPromo, cart.cartId);
       }
       saveRecentOrder(BUSINESS_CONFIG.shortCode, placed.orderNumber);
       this.order.set(placed);
@@ -345,12 +366,7 @@ export class Checkout {
     } catch (e) {
       const promoConflict = !!this.form.controls.promoCode.value.trim() && e instanceof HttpErrorResponse && e.status === 409 && e.error && typeof e.error.totalAmount === 'number';
       if (promoConflict) {
-        this.promoConfirmTotals.set({
-          promoDiscountAmount: Number(e.error.promoDiscountAmount ?? 0),
-          taxAmount: Number(e.error.taxAmount ?? 0),
-          totalAmount: Number(e.error.totalAmount),
-        });
-        this.error.set('The voucher total changed. Confirm the recalculated amount to continue.');
+        this.error.set('The voucher total changed while placing the order. Please apply the voucher again.');
         return;
       }
       if (this.form.controls.promoCode.value.trim() && e instanceof HttpErrorResponse && e.status === 503) {
@@ -370,6 +386,32 @@ export class Checkout {
     } finally {
       this.busy.set(false);
     }
+  }
+  private async placePromoOrder(request: CheckoutRequest, cartId: string): Promise<Order> {
+    let requestToSubmit = request;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await this.store.api.checkoutRaw(
+          requestToSubmit,
+          this.store.guestToken(),
+          this.store.sessionToken(),
+        );
+        if ((response as PromoCheckoutStatus).status === 'PromoPending') {
+          this.promoPending.set(true);
+          return await this.pollPromoCheckout(cartId);
+        }
+        return readPlacedOrder(response);
+      } catch (e) {
+        const conflict = e instanceof HttpErrorResponse && e.status === 409 && e.error && typeof e.error.totalAmount === 'number';
+        if (!conflict || attempt > 0) throw e;
+        requestToSubmit = {
+          ...request,
+          expectedPromoDiscount: Number(e.error.promoDiscountAmount ?? 0),
+          expectedTotalAmount: Number(e.error.totalAmount),
+        };
+      }
+    }
+    throw new Error('The voucher could not be confirmed.');
   }
   private async pollPromoCheckout(cartId: string): Promise<Order> {
     const delays = [2000, 4000, 8000];

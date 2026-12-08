@@ -1,6 +1,5 @@
 @import 'tailwindcss';
 @import 'lenis/dist/lenis.css';
-@import './styles/theme.css';
 @import './styles/brand-tokens.css';
 
 @font-face {
@@ -31,7 +30,10 @@ html {
 }
 body {
   margin: 0;
-  background: radial-gradient(circle at 8% 12%, #ffe6f4 0, transparent 27%), radial-gradient(circle at 92% 42%, #efe4ff 0, transparent 24%), var(--brand-surface);
+  /* Keep ambient page decoration client-neutral. The previous pink/purple
+     glows made the TGH flavor look like TTN even when its theme tokens were
+     loaded correctly. */
+  background: radial-gradient(circle at 8% 12%, color-mix(in srgb, var(--brand-accent) 24%, transparent) 0, transparent 27%), radial-gradient(circle at 92% 42%, color-mix(in srgb, var(--brand-primary) 12%, transparent) 0, transparent 24%), var(--brand-surface);
   color: #242b24;
   font-family: var(--brand-font);
   font-size: 16px;
@@ -1016,6 +1018,12 @@ dialog::backdrop {
 .checkout-payment-options .payment-choice input { position: absolute; opacity: 0; pointer-events: none; }
 .checkout-payment-options .payment-choice:has(input:checked) { border-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 7%, white); box-shadow: 0 3px 10px color-mix(in srgb, var(--brand-primary) 14%, transparent); }
 .checkout-payment-options .payment-choice:has(input:checked)::after { content: '✓'; position: absolute; top: -9px; right: -7px; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: var(--brand-primary); color: #fff; font-size: 12px; font-weight: 800; }
+.checkout-layout .field:has(input.ng-invalid.ng-touched),
+.checkout-layout .field:has(textarea.ng-invalid.ng-touched) { color: #a23a2a; }
+.checkout-layout .field:has(input.ng-invalid.ng-touched) input,
+.checkout-layout .field:has(textarea.ng-invalid.ng-touched) textarea { border-color: #b84a38; box-shadow: 0 0 0 3px color-mix(in srgb, #b84a38 14%, transparent); }
+.checkout-layout .field:has(input.ng-invalid.ng-touched) input:focus,
+.checkout-layout .field:has(textarea.ng-invalid.ng-touched) textarea:focus { outline-color: #b84a38; }
 .payment-method-icon { font-size: 23px; line-height: 1; }
 .checkout-change-request { margin-top: 8px !important; }
 @media (max-width: 800px) {
@@ -1822,9 +1830,26 @@ app-theme-select {
   background: var(--brand-surface);
   color: #858d7c;
 }
-.tracking-steps li.complete {
+.tracking-steps li.latest {
   background: var(--brand-primary);
   color: #fff;
+}
+.tracking-steps li.completed {
+  background: color-mix(in srgb, var(--brand-primary) 10%, white);
+  color: var(--brand-dark);
+}
+.tracking-step-check {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
 }
 input[readonly] {
   background: var(--brand-surface);
@@ -1853,7 +1878,10 @@ dialog.drawer .modal-shell > header .icon-button { background: #ffffff26; color:
 .cart-quantity { display: flex; align-items: center; gap: 9px; border: 1px solid color-mix(in srgb, var(--brand-primary) 30%, white); border-radius: 25px; padding: 4px; color: var(--brand-primary); background: var(--brand-surface); }
 .cart-quantity button { display: grid; place-items: center; width: 26px; height: 28px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 24px; }
 .cart-quantity .cart-remove { color: #e54444; }
-.cart-add-more { width: 100%; display: flex; gap: 8px; align-items: center; justify-content: center; background: transparent; color: var(--brand-primary); font-weight: 700; border: 2px dashed color-mix(in srgb, var(--brand-primary) 35%, white); border-radius: 13px; padding: 12px; margin: 18px 0 30px; }
+.cart-actions-row { display: flex; gap: 10px; align-items: stretch; margin: 18px 0 30px; }
+.cart-add-more { flex: 1; display: flex; gap: 8px; align-items: center; justify-content: center; background: transparent; color: var(--brand-primary); font-weight: 700; border: 2px dashed color-mix(in srgb, var(--brand-primary) 35%, white); border-radius: 13px; padding: 12px; }
+.cart-clear { flex: 0 0 auto; border: 1px solid color-mix(in srgb, var(--brand-primary) 45%, white); border-radius: 13px; padding: 12px 14px; background: var(--brand-surface); color: var(--brand-primary); font-weight: 700; }
+.cart-clear:disabled { opacity: .55; cursor: not-allowed; }
 .cart-suggestions { margin-bottom: 28px; }
 .cart-suggestions-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
 .cart-suggestions-heading h3 { font: 700 15px var(--brand-font); margin: 0; border-left: 4px solid var(--brand-primary); padding-left: 10px; }
@@ -1932,13 +1960,19 @@ app-storefront { display: block; position: relative; isolation: isolate; }
 html:not([data-branding-ready]) .food-backdrop { opacity: 0; }
 .food-vector { position: absolute; width: clamp(80px, 10vw, 150px); height: auto; }
 .food-star, .food-sparkle { color: var(--brand-accent); }
-.food-pencil, .food-bow { color: #72cdec; }
-.food-gift { top: 9%; left: -24px; color: #f2a3c8; }
+.food-pencil, .food-bow { color: var(--food-vector-secondary); }
+.food-gift { top: 9%; left: -24px; color: var(--food-vector-gift); }
 .food-star { top: 20%; right: -30px; }
 .food-pencil { top: 47%; left: -28px; width: clamp(90px, 13vw, 180px); }
 .food-bow { top: 61%; right: -36px; }
-.food-mug { top: 81%; left: 2%; width: 100px; color: #b39ce8; }
+.food-mug { top: 81%; left: 2%; width: 100px; color: var(--food-vector-mug); }
 .food-sparkle { top: 88%; right: 3%; width: 125px; }
+.tgh-vector { display: none; }
+html[data-business-code='TGH'] .food-vector:not(.tgh-vector) { display: none; }
+html[data-business-code='TGH'] .tgh-vector { display: block; }
+.tgh-cup { top: 15%; left: 2%; width: 128px; color: var(--food-vector-primary); }
+.tgh-leaf { top: 43%; right: 1%; width: 135px; color: var(--food-vector-secondary); }
+.tgh-croissant { top: 78%; left: 3%; width: 145px; color: var(--food-vector-gift); }
 html { scroll-behavior: smooth; }
 @media (max-width: 600px) {
   .food-backdrop { opacity: .15; }

@@ -1,1 +1,2 @@
-@import './themes/tgh.css';
+/* Default web build flavor. Use build:tgh or build:ttn for an explicit flavor. */
+@import './themes/ttn.css';
