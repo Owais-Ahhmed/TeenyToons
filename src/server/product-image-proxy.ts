@@ -39,7 +39,10 @@ function originalImage(file: string): Promise<Buffer> {
 productImageProxy.get('/product-image', async (req, res) => {
   const file = String(req.query['file'] || '');
   const width = Number(req.query['width']);
-  if (!/^[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/i.test(file) || ![320, 480, 960].includes(width)) {
+  // Product Service filenames may contain spaces, parentheses, or other
+  // ordinary filename characters. Keep path separators out to prevent the
+  // proxy from being used to request arbitrary paths.
+  if (!/^[^/\\]+\.(png|jpe?g|webp)$/i.test(file) || ![240, 320, 480, 960, 1920, 2560].includes(width)) {
     res.sendStatus(400);
     return;
   }

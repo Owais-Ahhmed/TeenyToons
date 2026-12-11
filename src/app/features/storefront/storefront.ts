@@ -22,6 +22,7 @@ import { OrderTracking } from '../tracking/order-tracking';
 import { productImage } from '../../core/models/product-image';
 import { ProductImageMotion } from '../../shared/animations/product-image-motion';
 import { FoodBackdrop } from '../../shared/components/food-backdrop';
+import { Router } from '@angular/router';
 @Component({
   selector: 'app-storefront',
   imports: [
@@ -65,6 +66,7 @@ export class Storefront {
   readonly panel = signal<'fulfillment' | 'cart' | 'checkout' | 'account' | 'tracking' | null>(
     null,
   );
+  readonly checkoutAfterFulfillment = signal(false);
   readonly selected = signal<Product | null>(null);
   readonly quantity = signal(1);
   readonly variants = signal<CatalogVariant[]>([]);
@@ -75,10 +77,13 @@ export class Storefront {
   private productRequest = 0;
   readonly addingFlight = signal(false);
   private cartFlight = inject(CartFlight);
+  private router = inject(Router);
   readonly pickupOptions = computed(() =>
     this.store.locations().map((l) => ({ value: l.id, label: `${l.name} — ${l.address}` })),
   );
   readonly search = signal('');
+  readonly characterFilter = signal('');
+  readonly retailCollection = signal(false);
   readonly category = signal('all');
   readonly showTop = signal(false);
   readonly draftMode = signal<'delivery' | 'pickup'>('delivery');
@@ -90,9 +95,26 @@ export class Storefront {
       .products()
       .filter(
         (p) =>
-          `${p.name} ${p.description ?? ''}`.toLowerCase().includes(this.search().toLowerCase()),
+          `${p.name} ${p.description ?? ''}`.toLowerCase().includes(this.search().toLowerCase()) &&
+          (!this.characterFilter() || `${p.name} ${p.description ?? ''} ${p.brandName ?? ''} ${p.brandDescription ?? ''}`.toLowerCase().includes(this.characterFilter().toLowerCase())),
       ),
   );
+  // TTN shortcuts are driven exclusively by the selected branch catalog response.
+  // No client-side category names or images are hardcoded here.
+  readonly shortcutCategories = computed(() =>
+    [...this.store.categories()]
+      .filter(category => !!category.id && !!category.name)
+      .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
+      .slice(0, 8),
+  );
+  readonly characterCards = computed(() => {
+    const cards = new Map<string, Product>();
+    for (const product of this.store.products()) {
+      const name = product.brandName?.trim();
+      if (name && !cards.has(name)) cards.set(name, product);
+    }
+    return [...cards].map(([name, product]) => ({ name, product }));
+  });
   readonly categorySections = computed(() => {
     const products = this.visible();
     const categories = [...this.store.categories()].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
@@ -115,10 +137,10 @@ export class Storefront {
     });
     afterNextRender(() => {
       const hasRecentOrders = readRecentOrders(BUSINESS_CONFIG.shortCode).length > 0;
-      if (!hasRecentOrders) this.panel.set('fulfillment');
+      if (!hasRecentOrders && !BUSINESS_CONFIG.retail) this.panel.set('fulfillment');
       void this.store.initialize().then(() => {
         if (this.store.business() && hasRecentOrders) this.panel.set('tracking');
-        else if (this.store.business() && this.panel() === null) this.panel.set('fulfillment');
+        else if (this.store.business() && this.panel() === null && !BUSINESS_CONFIG.retail) this.panel.set('fulfillment');
       });
       const context = gsap.context(() => {
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -148,6 +170,10 @@ export class Storefront {
     });
   }
   goToCategory(id: string) {
+    if (this.config.retail) {
+      void this.router.navigate(['/products', 'category', id]);
+      return;
+    }
     this.category.set(id);
     if (id === 'all') {
       document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -156,6 +182,30 @@ export class Storefront {
     document.querySelector<HTMLElement>(`.category-products[data-category="${CSS.escape(id)}"]`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  selectCharacter(name: string) {
+    if (this.config.retail) {
+      void this.router.navigate(['/products', 'character', name]);
+      return;
+    }
+    this.retailCollection.set(true);
+    this.characterFilter.set(this.characterFilter() === name ? '' : name);
+    this.category.set('all');
+    document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  showRetailHome() {
+    this.retailCollection.set(false);
+    this.characterFilter.set('');
+    this.category.set('all');
+    this.search.set('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  closeOtherRetailMenus(event: Event) {
+    const current = event.target as HTMLDetailsElement | null;
+    if (!current?.open) return;
+    document.querySelectorAll<HTMLDetailsElement>('.ttn-retail-menu details[open]').forEach(menu => {
+      if (menu !== current) menu.removeAttribute('open');
+    });
+  }
   goToTop() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -163,6 +213,20 @@ export class Storefront {
     const input = document.getElementById('menu-search') as HTMLInputElement | null;
     input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     window.setTimeout(() => input?.focus(), 350);
+  }
+  discountLabel(product: Product): string | null {
+    const original = Number(product.originalPrice ?? 0);
+    const selling = Number(product.sellingPrice ?? 0);
+    const difference = original > selling ? original - selling : 0;
+    const value = Number(product.discountValue ?? product.discountPercentage ?? product.discountAmount ?? 0);
+    const type = String(product.discountType ?? '').toLowerCase();
+    const percentage = type.includes('percent') || type === '%' || (!type && product.discountPercentage != null);
+    if (percentage) {
+      const percent = value > 0 ? value : (original > 0 ? difference / original * 100 : 0);
+      return percent > 0 ? `${Math.round(percent)}% OFF` : null;
+    }
+    const flat = value > 0 ? value : difference;
+    return flat > 0 ? `PKR ${Math.round(flat).toLocaleString()} OFF` : null;
   }
   preview() {
     this.panel.set(null);
@@ -181,10 +245,21 @@ export class Storefront {
     if (this.store.loading() || this.store.busy()) return;
     const location = this.draftLocation();
     if (!location) return;
+    const continueToCheckout = this.checkoutAfterFulfillment();
     this.panel.set(null);
     this.category.set('all');
     this.search.set('');
     await this.store.select('pickup', location);
+    if (continueToCheckout && this.store.catalogLoaded()) {
+      this.checkoutAfterFulfillment.set(false);
+      this.panel.set('checkout');
+    }
+  }
+  beginCheckout() {
+    // Checkout owns fulfillment selection now, so customers can complete the
+    // order in one screen without being interrupted by the location modal.
+    this.checkoutAfterFulfillment.set(false);
+    this.panel.set('checkout');
   }
   async openProduct(p: Product, loadedDetail?: Product) {
     const request = ++this.productRequest;
@@ -221,11 +296,16 @@ export class Storefront {
     } catch (e) { this.store.fail(e); }
   }
   async deliverySelected(address: DeliveryAddress) {
+    const continueToCheckout = this.checkoutAfterFulfillment();
     this.store.setDeliveryAddress(address);
     this.panel.set(null);
     this.category.set('all');
     this.search.set('');
     await this.store.useDelivery(true);
+    if (continueToCheckout && this.store.catalogLoaded()) {
+      this.checkoutAfterFulfillment.set(false);
+      this.panel.set('checkout');
+    }
   }
   async changeFulfillment(mode: 'delivery' | 'pickup') {
     this.draftMode.set(mode);
@@ -257,6 +337,10 @@ export class Storefront {
     (e.target as HTMLImageElement).style.visibility = 'hidden';
   }
   browse() {
+    if (this.config.retail) {
+      void this.router.navigate(['/products', 'all']);
+      return;
+    }
     document.getElementById('menu')?.scrollIntoView({
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });

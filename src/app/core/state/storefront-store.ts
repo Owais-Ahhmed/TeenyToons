@@ -35,6 +35,9 @@ export class StorefrontStore {
   readonly preview = signal(false);
   readonly guestToken = signal('');
   readonly sessionToken = signal('');
+  readonly customer = signal<CustomerProfile | null>(null);
+  readonly loyalty = signal<LoyaltySummary | null>(null);
+  readonly loyaltyError = signal('');
   readonly deliveryAddress = signal<DeliveryAddress | null>(null);
   private syncStorageKey(locationId: string) {
     return `ecommerce:${BUSINESS_CONFIG.shortCode}:${locationId}:product-sync`;
@@ -204,6 +207,7 @@ export class StorefrontStore {
         if (this.business()?.id === resolvedBusiness.id) this.heroProducts.set(products);
       }).catch(() => { /* The chosen branch catalog can still supply hero images. */ });
       if (this.deliveryAddress()?.deliveryAreaId) await this.useDelivery();
+      else if (BUSINESS_CONFIG.retail && heroBranch) await this.select('pickup', heroBranch.id);
     } catch (e) {
       this.fail(e);
       if (!this.business()) this.brandTheme.unavailable();
@@ -253,6 +257,7 @@ export class StorefrontStore {
       this.cart.set(cart);
       try { localStorage.setItem(this.storageKey() + ':guest', cart.guestToken); } catch { /* Optional persistence. */ }
       try { this.sessionToken.set(sessionStorage.getItem(this.storageKey() + ':session') || ''); } catch { /* Guest checkout remains available. */ }
+      if (this.sessionToken()) void this.restoreCustomer();
     } catch (e) {
       this.fail(e);
     } finally {
@@ -369,7 +374,28 @@ export class StorefrontStore {
   }
   saveSession(token: string) {
     this.sessionToken.set(token);
+    this.customer.set(null);
+    this.loyalty.set(null);
+    this.loyaltyError.set('');
     try { sessionStorage.setItem(this.storageKey() + ':session', token); } catch { /* Keep this session in memory. */ }
+  }
+  async restoreCustomer() {
+    const token = this.sessionToken();
+    if (!token) return;
+    try {
+      this.customer.set(await this.api.customerMe(token));
+    } catch {
+      return;
+    }
+    try {
+      this.loyaltyError.set('');
+      this.loyalty.set(await this.api.loyaltySummary(token));
+    } catch (e) {
+      this.loyalty.set(null);
+      this.loyaltyError.set(e instanceof HttpErrorResponse && e.status === 502
+        ? 'Loyalty temporarily unavailable.'
+        : 'Unable to load loyalty details right now.');
+    }
   }
   completeOrder() {
     this.cart.set(null);
@@ -382,6 +408,9 @@ export class StorefrontStore {
   }
   logout() {
     this.sessionToken.set('');
+    this.customer.set(null);
+    this.loyalty.set(null);
+    this.loyaltyError.set('');
     try { sessionStorage.removeItem(this.storageKey() + ':session'); } catch { /* In-memory session is already cleared. */ }
   }
   fail(e: unknown) {

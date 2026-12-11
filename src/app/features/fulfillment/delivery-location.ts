@@ -30,18 +30,20 @@ import { ThemeSelect } from '../../shared/components/theme-select';
     @if (branchOptions().length > 1) {
       <app-theme-select label="Delivery branch" [value]="branchId()" [options]="branchOptions()" placeholder="Choose a delivery branch" (valueChange)="changeBranch($event)" />
     }
-    <app-theme-select label="Delivery area" [value]="areaId()" [options]="areaOptions()" placeholder="Choose a delivery area" (valueChange)="areaId.set($event)" />
+    <app-theme-select label="Delivery area" [value]="areaId()" [options]="areaOptions()" placeholder="Choose a delivery area" (valueChange)="selectArea($event)" />
     @if (!areasLoading() && !areasError() && city() && !areas().length) { <p class="notice">No delivery areas are available for this city. Choose another city or use pickup.</p> }
     @if (chosen(); as area) {
       <section class="pickup-summary"><small>DELIVERED BY</small><strong>{{ area.branchName }}</strong><p>{{ area.areaName }}, {{ area.cityName }}</p><p>Delivery charge: Rs. {{ area.deliveryCharges }}</p></section>
     }
-    <button class="primary full" type="button" (click)="save()" [disabled]="!chosen() || busy() || locating() || areasLoading()">Save delivery location ↗</button>
+    @if (!autoSave()) { <button class="primary full" type="button" (click)="save()" [disabled]="!chosen() || busy() || locating() || areasLoading()">Save delivery location ↗</button> }
   `,
 })
 export class DeliveryLocation {
   readonly businessId = input('');
   readonly locations = input<readonly BusinessLocation[]>([]);
   readonly initial = input<DeliveryAddress | null>(null);
+  /** Checkout can persist as soon as an API-backed delivery area is chosen. */
+  readonly autoSave = input(false);
   readonly selected = output<DeliveryAddress>();
   private readonly api = inject(StorefrontApi);
   private readonly http = inject(HttpClient);
@@ -110,7 +112,12 @@ export class DeliveryLocation {
   }
 
   changeCity(city: string) { this.city.set(city); this.selectBranch(); this.areaId.set(''); this.error.set(''); void this.loadAreas(this.businessId(), city); }
-  changeBranch(branchId: string) { this.branchId.set(branchId); const matching = this.areas(); this.areaId.set(matching.length === 1 ? matching[0].id : ''); this.error.set(''); }
+  changeBranch(branchId: string) { this.branchId.set(branchId); const matching = this.areas(); this.selectArea(matching.length === 1 ? matching[0].id : ''); this.error.set(''); }
+  selectArea(areaId: string) {
+    this.areaId.set(areaId);
+    this.error.set('');
+    if (this.autoSave() && areaId) queueMicrotask(() => this.save());
+  }
   private selectBranch(preferred = '') { const ids = this.branchOptions().map((option) => option.value); this.branchId.set(ids.length === 1 ? ids[0] : ids.includes(preferred) ? preferred : ''); }
   private normalizeLocationText(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' '); }
   private locationMatch(left: string, right: string) {
@@ -157,6 +164,7 @@ export class DeliveryLocation {
         ?? (cityAreas.length === 1 ? cityAreas[0] : undefined);
       this.city.set(city); this.selectBranch(matched?.businessLocationId); this.areaId.set(matched?.id || '');
       this.currentLat = lat; this.currentLng = lng; this.confirmed.set(true);
+      if (this.autoSave() && matched) queueMicrotask(() => this.save());
       if (!matched) this.error.set('We found your city. Please choose the delivery area.');
     } catch (e) {
       if (seq !== this.sequence || this.disposed) return;

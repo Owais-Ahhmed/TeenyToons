@@ -9,9 +9,12 @@ import { StorefrontStore } from '../../core/state/storefront-store';
 import { CheckoutRequest, Order, PromoCheckoutStatus, PromoQuote } from '../../core/models/storefront.models';
 import { buildCheckoutRequest, readPlacedOrder } from './checkout-request';
 import { OrderTracking } from '../tracking/order-tracking';
+import { ThemeSelect } from '../../shared/components/theme-select';
+import { DeliveryLocation } from '../fulfillment/delivery-location';
+import { DeliveryAddress } from '../../config/delivery-areas.config';
 @Component({
   selector: 'app-checkout',
-  imports: [ReactiveFormsModule, CurrencyPipe, OrderTracking],
+  imports: [ReactiveFormsModule, CurrencyPipe, OrderTracking, ThemeSelect, DeliveryLocation],
   template: `
     @if (order(); as placed) {
       <div class="empty-state" role="status">
@@ -43,6 +46,25 @@ import { OrderTracking } from '../tracking/order-tracking';
             <small>Just a last step, please enter your details.</small>
           </div>
         </div>
+        @if (BUSINESS_CONFIG.retail && pickup) {
+          <app-theme-select
+            label="Pickup branch"
+            [value]="store.locationId()"
+            [options]="pickupOptions()"
+            placeholder="Choose a pickup branch"
+            (valueChange)="changePickupLocation($event)"
+          />
+        } @else if (BUSINESS_CONFIG.retail) {
+          <section class="checkout-location-selector">
+            <app-delivery-location
+              [businessId]="store.business()?.id || ''"
+              [locations]="store.locations()"
+              [initial]="store.deliveryAddress()"
+              [autoSave]="true"
+              (selected)="selectDeliveryAddress($event)"
+            />
+          </section>
+        }
         <p class="muted checkout-legacy-intro">{{ pickup ? 'Pickup order' : 'Delivery order' }} · Guest checkout</p>
         @if (pickup) {
           <section class="pickup-summary">
@@ -183,6 +205,7 @@ import { OrderTracking } from '../tracking/order-tracking';
           type="submit"
           [disabled]="
             busy() ||
+            locationChanging() ||
             uncertain() ||
             form.invalid ||
             (!pickup && deliveryCharge() === null) ||
@@ -214,8 +237,14 @@ import { OrderTracking } from '../tracking/order-tracking';
 })
 export class Checkout {
   readonly store = inject(StorefrontStore);
+  readonly BUSINESS_CONFIG = BUSINESS_CONFIG;
   private fb = inject(FormBuilder);
   readonly pickup = this.store.mode() === 'pickup';
+  readonly pickupOptions = computed(() => this.store.locations().map(location => ({
+    value: location.id,
+    label: `${location.name} — ${location.address}`,
+  })));
+  readonly locationChanging = signal(false);
   readonly deliveryCharge = computed(() =>
     this.pickup ? 0 : (this.store.deliveryMapping()?.deliveryCharges ?? null),
   );
@@ -267,6 +296,40 @@ export class Checkout {
     promoCode: [''],
     paymentMethod: [this.pickup ? 'pay-at-pickup' : 'cod', [Validators.required, Validators.pattern(this.pickup ? /^(pay-at-pickup|card)$/ : /^(cod|card)$/)]],
   });
+  private cartSnapshot() {
+    return (this.store.cart()?.items ?? []).map(item => ({
+      item,
+      product: this.store.products().find(product =>
+        product.id === item.ecommerceProductId || product.variants?.some(variant => variant.ecommerceProductId === item.ecommerceProductId),
+      ),
+    }));
+  }
+  private async restoreCart(snapshot: ReturnType<Checkout['cartSnapshot']>) {
+    for (const { item, product } of snapshot) {
+      if (!product) continue;
+      const variant = product.variants?.find(option => option.ecommerceProductId === item.ecommerceProductId);
+      await this.store.add(product, item.quantity, variant);
+    }
+  }
+  async changePickupLocation(locationId: string) {
+    if (!locationId || locationId === this.store.locationId() || this.locationChanging()) return;
+    const snapshot = this.cartSnapshot();
+    this.locationChanging.set(true);
+    try {
+      await this.store.select('pickup', locationId);
+      await this.restoreCart(snapshot);
+    } finally { this.locationChanging.set(false); }
+  }
+  async selectDeliveryAddress(address: DeliveryAddress) {
+    const snapshot = this.cartSnapshot();
+    this.locationChanging.set(true);
+    try {
+      this.store.setDeliveryAddress(address);
+      await this.store.useDelivery(true);
+      this.form.patchValue({ deliveryAddress: `${address.area}, ${address.city}`, area: address.area, city: address.city });
+      await this.restoreCart(snapshot);
+    } finally { this.locationChanging.set(false); }
+  }
   paymentLabel() {
     return this.form.controls.paymentMethod.value === 'card'
       ? (this.pickup ? 'Pay by card at pickup' : 'Card on delivery')

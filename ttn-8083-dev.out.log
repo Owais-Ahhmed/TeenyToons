@@ -1,0 +1,633 @@
+
+> restaurant-storefront@0.0.0 start:ttn
+> node --env-file-if-exists=.env.ttn node_modules/@angular/cli/bin/ng.js serve --configuration development,ttn --host=0.0.0.0
+
+Environment variable "PORT" detected. Using port 8083.
+> Building...
+√ Building...
+Browser bundles     
+Initial chunk files  | Names            |  Raw size
+styles.css           | styles           |  87.76 kB | 
+main.js              | main             |   8.48 kB | 
+chunk-653SOEEV.js    | -                |   1.56 kB | 
+
+                     | Initial total    |  97.80 kB
+
+Lazy chunk files     | Names            |  Raw size
+chunk-J7E2IMG2.js    | storefront       | 342.24 kB | 
+chunk-NW2WKTO2.js    | -                |  47.89 kB | 
+chunk-DM27NKND.js    | retail-products  |  13.56 kB | 
+
+
+Server bundles      
+Initial chunk files  | Names            |  Raw size
+server.mjs           | server           |  17.26 kB | 
+main.server.mjs      | main.server      |   9.81 kB | 
+chunk-S5NAN44N.mjs   | -                |   1.55 kB | 
+polyfills.server.mjs | polyfills.server | 268 bytes | 
+
+Lazy chunk files     | Names            |  Raw size
+chunk-D7YATDXC.mjs   | storefront       | 342.23 kB | 
+chunk-6FAK3NOD.mjs   | -                |  47.88 kB | 
+chunk-3HMK6TF4.mjs   | retail-products  |  13.55 kB | 
+
+Application bundle generation complete. [9.436 seconds] - 2026-12-11T10:41:33.252Z
+
+Watch mode enabled. Watching for file changes...
+NOTE: Raw file sizes do not reflect development server per-request transformations.
+  ➜  Local:   http://localhost:8083/
+  ➜  Network: http://192.168.18.21:8083/  Wi-Fi
+  ➜  press h + enter to show help
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Server bundles     
+Initial chunk files | Names  | Raw size
+server.mjs          | server | 17.37 kB | 
+
+Application bundle generation complete. [6.763 seconds] - 2026-12-11T10:42:17.153Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Server bundles     
+Initial chunk files | Names  | Raw size
+server.mjs          | server | 17.26 kB | 
+
+Application bundle generation complete. [1.508 seconds] - 2026-12-11T10:42:27.353Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names           | Raw size
+main.js             | main            |  8.48 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-YMDNB44J.js   | retail-products | 17.59 kB | 
+
+
+Server bundles     
+Initial chunk files | Names           | Raw size
+main.server.mjs     | main.server     |  9.81 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-JONEUREL.mjs  | retail-products | 17.58 kB | 
+
+Application bundle generation complete. [2.938 seconds] - 2026-12-11T10:45:05.086Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names           | Raw size
+main.js             | main            |  8.48 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-HXTFXLVN.js   | retail-products | 17.83 kB | 
+
+
+Server bundles     
+Initial chunk files | Names           | Raw size
+main.server.mjs     | main.server     |  9.81 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-SQFZ2ZQP.mjs  | retail-products | 17.82 kB | 
+
+Application bundle generation complete. [1.496 seconds] - 2026-12-11T10:45:22.602Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names  | Raw size
+styles.css          | styles | 87.76 kB | 
+
+Application bundle generation complete. [0.428 seconds] - 2026-12-11T10:45:31.622Z
+
+Stylesheet update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.48 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-YVG6J5JA.js   | storefront  | 342.51 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |   9.81 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-NOBZDVFS.mjs  | storefront  | 342.50 kB | 
+
+Application bundle generation complete. [3.651 seconds] - 2026-12-11T10:47:25.870Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names           | Raw size
+main.js             | main            |  8.48 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-2U3Y5Y7J.js   | retail-products | 17.99 kB | 
+
+
+Server bundles     
+Initial chunk files | Names           | Raw size
+main.server.mjs     | main.server     |  9.81 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-LVDEPQ4U.mjs  | retail-products | 17.97 kB | 
+
+Application bundle generation complete. [1.550 seconds] - 2026-12-11T11:11:54.815Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Application bundle generation failed. [2.820 seconds] - 2026-12-11T11:12:01.576Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Application bundle generation failed. [0.245 seconds] - 2026-12-11T11:12:34.547Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles     
+Initial chunk files  | Names                 |  Raw size
+styles.css           | styles                |  89.09 kB | 
+main.js              | main                  |   8.71 kB | 
+chunk-653SOEEV.js    | -                     |   1.56 kB | 
+
+                     | Initial total         |  99.36 kB
+
+Lazy chunk files     | Names                 |  Raw size
+chunk-N4BXN2NU.js    | storefront            | 342.55 kB | 
+chunk-3SRC4FXY.js    | -                     |  45.60 kB | 
+chunk-PQW6IMTX.js    | retail-products       |  18.02 kB | 
+chunk-ZWUEU7ER.js    | retail-product-detail |  11.55 kB | 
+chunk-5IRLZXMS.js    | -                     |   2.35 kB | 
+
+
+Server bundles      
+Initial chunk files  | Names                 |  Raw size
+server.mjs           | server                |  17.26 kB | 
+main.server.mjs      | main.server           |  10.11 kB | 
+chunk-S5NAN44N.mjs   | -                     |   1.55 kB | 
+polyfills.server.mjs | polyfills.server      | 268 bytes | 
+
+Lazy chunk files     | Names                 |  Raw size
+chunk-X2JXJT4G.mjs   | storefront            | 342.53 kB | 
+chunk-YTLJK6I2.mjs   | -                     |  45.59 kB | 
+chunk-EW3N666I.mjs   | retail-products       |  18.01 kB | 
+chunk-DGWKSO4G.mjs   | retail-product-detail |  11.54 kB | 
+chunk-BVNZO33Z.mjs   | -                     |   2.33 kB | 
+
+Application bundle generation complete. [1.788 seconds] - 2026-12-11T11:13:05.997Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names                 | Raw size
+main.js             | main                  |  8.71 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-ITXUCYW6.js   | retail-product-detail | 13.28 kB | 
+
+
+Server bundles     
+Initial chunk files | Names                 | Raw size
+main.server.mjs     | main.server           | 10.11 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-IUNOFCU6.mjs  | retail-product-detail | 13.27 kB | 
+
+Application bundle generation complete. [1.910 seconds] - 2026-12-11T11:15:21.135Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles     
+Initial chunk files  | Names                 |  Raw size
+styles.css           | styles                |  89.09 kB | 
+main.js              | main                  |   8.71 kB | 
+chunk-653SOEEV.js    | -                     |   1.56 kB | 
+
+                     | Initial total         |  99.36 kB
+
+Lazy chunk files     | Names                 |  Raw size
+chunk-N4BXN2NU.js    | storefront            | 342.55 kB | 
+chunk-3SRC4FXY.js    | -                     |  45.60 kB | 
+chunk-PQW6IMTX.js    | retail-products       |  18.02 kB | 
+chunk-ITXUCYW6.js    | retail-product-detail |  13.28 kB | 
+chunk-5IRLZXMS.js    | -                     |   2.35 kB | 
+
+
+Server bundles      
+Initial chunk files  | Names                 |  Raw size
+server.mjs           | server                |  17.26 kB | 
+main.server.mjs      | main.server           |  10.11 kB | 
+chunk-S5NAN44N.mjs   | -                     |   1.55 kB | 
+polyfills.server.mjs | polyfills.server      | 268 bytes | 
+
+Lazy chunk files     | Names                 |  Raw size
+chunk-X2JXJT4G.mjs   | storefront            | 342.53 kB | 
+chunk-YTLJK6I2.mjs   | -                     |  45.59 kB | 
+chunk-EW3N666I.mjs   | retail-products       |  18.01 kB | 
+chunk-IUNOFCU6.mjs   | retail-product-detail |  13.27 kB | 
+chunk-BVNZO33Z.mjs   | -                     |   2.33 kB | 
+
+Application bundle generation complete. [4.030 seconds] - 2026-12-11T11:20:55.237Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names                 | Raw size
+main.js             | main                  |  8.71 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-3O7C2DW7.js   | retail-product-detail | 16.81 kB | 
+
+
+Server bundles     
+Initial chunk files | Names                 | Raw size
+main.server.mjs     | main.server           | 10.11 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-BWSWG6LG.mjs  | retail-product-detail | 16.80 kB | 
+
+Application bundle generation complete. [3.320 seconds] - 2026-12-11T11:20:59.552Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names  | Raw size
+styles.css          | styles | 89.80 kB | 
+
+Application bundle generation complete. [0.759 seconds] - 2026-12-11T11:21:04.441Z
+
+Stylesheet update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names                 |  Raw size
+main.js             | main                  |   8.71 kB | 
+
+Lazy chunk files    | Names                 |  Raw size
+chunk-VLP4HIEN.js   | storefront            | 342.55 kB | 
+chunk-YREJRZZL.js   | -                     |  45.67 kB | 
+chunk-2XDMWZ2O.js   | retail-products       |  18.02 kB | 
+chunk-VBOOMFD7.js   | retail-product-detail |  16.81 kB | 
+
+
+Server bundles     
+Initial chunk files | Names                 |  Raw size
+main.server.mjs     | main.server           |  10.11 kB | 
+
+Lazy chunk files    | Names                 |  Raw size
+chunk-2URF3UTI.mjs  | storefront            | 342.53 kB | 
+chunk-6YQ277WT.mjs  | -                     |  45.65 kB | 
+chunk-I5DK5NQU.mjs  | retail-products       |  18.01 kB | 
+chunk-C6N34D6A.mjs  | retail-product-detail |  16.80 kB | 
+
+Application bundle generation complete. [2.696 seconds] - 2026-12-11T11:25:00.887Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names                 | Raw size
+main.js             | main                  |  8.71 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-QWN5M2AH.js   | retail-product-detail | 16.89 kB | 
+
+
+Server bundles     
+Initial chunk files | Names                 | Raw size
+main.server.mjs     | main.server           | 10.11 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-7MNXF2VN.mjs  | retail-product-detail | 16.88 kB | 
+
+Application bundle generation complete. [3.432 seconds] - 2026-12-11T11:25:06.723Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Server bundles     
+Initial chunk files | Names  | Raw size
+server.mjs          | server | 17.25 kB | 
+
+Application bundle generation complete. [1.264 seconds] - 2026-12-11T11:26:12.282Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names           | Raw size
+main.js             | main            |  8.71 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-MSIDX2UD.js   | retail-products | 18.07 kB | 
+
+
+Server bundles     
+Initial chunk files | Names           | Raw size
+main.server.mjs     | main.server     | 10.11 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-G7LNWKA4.mjs  | retail-products | 18.06 kB | 
+
+Application bundle generation complete. [1.895 seconds] - 2026-12-11T11:29:58.138Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names                 | Raw size
+main.js             | main                  |  8.71 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-JFNTQKTU.js   | retail-product-detail | 16.99 kB | 
+
+
+Server bundles     
+Initial chunk files | Names                 | Raw size
+main.server.mjs     | main.server           | 10.11 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-PQLSUHED.mjs  | retail-product-detail | 16.98 kB | 
+
+Application bundle generation complete. [2.692 seconds] - 2026-12-11T11:30:02.451Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.71 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-S625S7PZ.js   | storefront  | 342.46 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |  10.11 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-G4RDKPCK.mjs  | storefront  | 342.45 kB | 
+
+Application bundle generation complete. [4.594 seconds] - 2026-12-11T11:30:09.034Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.71 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-S3TT4ABG.js   | storefront  | 347.19 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |  10.11 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-7OAGQWNO.mjs  | storefront  | 347.18 kB | 
+
+Application bundle generation complete. [3.272 seconds] - 2026-12-11T11:30:13.042Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.71 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-IYJMG2BM.js   | storefront  | 347.25 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |  10.11 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-67Y477EV.mjs  | storefront  | 347.24 kB | 
+
+Application bundle generation complete. [2.315 seconds] - 2026-12-11T11:30:51.176Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.71 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-VX2GTTRX.js   | storefront  | 347.42 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |  10.11 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-ITHPSIPZ.mjs  | storefront  | 347.40 kB | 
+
+Application bundle generation complete. [2.702 seconds] - 2026-12-11T11:31:57.439Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.71 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-VFULVBHQ.js   | storefront  | 347.42 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |  10.11 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-ARK2Y3GK.mjs  | storefront  | 347.40 kB | 
+
+Application bundle generation complete. [3.554 seconds] - 2026-12-11T11:32:23.788Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.71 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-CPN7EUXH.js   | storefront  | 348.57 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |  10.11 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-FE7Z5OF7.mjs  | storefront  | 348.56 kB | 
+
+Application bundle generation complete. [5.194 seconds] - 2026-12-11T11:44:27.041Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.71 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-YAYRCHDZ.js   | storefront  | 348.64 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |  10.11 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-WMMKIW2Z.mjs  | storefront  | 348.63 kB | 
+
+Application bundle generation complete. [4.144 seconds] - 2026-12-11T11:44:31.264Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names       |  Raw size
+main.js             | main        |   8.71 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-GHBNEQW7.js   | storefront  | 348.68 kB | 
+
+
+Server bundles     
+Initial chunk files | Names       |  Raw size
+main.server.mjs     | main.server |  10.11 kB | 
+
+Lazy chunk files    | Names       |  Raw size
+chunk-RUGW57BH.mjs  | storefront  | 348.66 kB | 
+
+Application bundle generation complete. [4.742 seconds] - 2026-12-11T11:51:41.540Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Server bundles     
+Initial chunk files | Names  | Raw size
+server.mjs          | server | 17.27 kB | 
+
+Application bundle generation complete. [2.212 seconds] - 2026-12-11T11:51:43.846Z
+
+Page reload sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles     
+Initial chunk files  | Names                 |  Raw size
+styles.css           | styles                |  89.80 kB | 
+main.js              | main                  |   8.71 kB | 
+chunk-653SOEEV.js    | -                     |   1.56 kB | 
+
+                     | Initial total         | 100.07 kB
+
+Lazy chunk files     | Names                 |  Raw size
+chunk-GHBNEQW7.js    | storefront            | 348.68 kB | 
+chunk-YREJRZZL.js    | -                     |  45.67 kB | 
+chunk-MSIDX2UD.js    | retail-products       |  18.07 kB | 
+chunk-JFNTQKTU.js    | retail-product-detail |  16.99 kB | 
+chunk-5IRLZXMS.js    | -                     |   2.35 kB | 
+
+
+Server bundles      
+Initial chunk files  | Names                 |  Raw size
+server.mjs           | server                |  17.27 kB | 
+main.server.mjs      | main.server           |  10.11 kB | 
+chunk-S5NAN44N.mjs   | -                     |   1.55 kB | 
+polyfills.server.mjs | polyfills.server      | 268 bytes | 
+
+Lazy chunk files     | Names                 |  Raw size
+chunk-RUGW57BH.mjs   | storefront            | 348.66 kB | 
+chunk-6YQ277WT.mjs   | -                     |  45.65 kB | 
+chunk-G7LNWKA4.mjs   | retail-products       |  18.06 kB | 
+chunk-PQLSUHED.mjs   | retail-product-detail |  16.98 kB | 
+chunk-BVNZO33Z.mjs   | -                     |   2.33 kB | 
+
+Application bundle generation complete. [3.629 seconds] - 2026-12-11T13:05:15.903Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names           | Raw size
+main.js             | main            |  8.71 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-64K5UWGG.js   | retail-products | 18.77 kB | 
+
+
+Server bundles     
+Initial chunk files | Names           | Raw size
+main.server.mjs     | main.server     | 10.11 kB | 
+
+Lazy chunk files    | Names           | Raw size
+chunk-6W26IEDV.mjs  | retail-products | 18.76 kB | 
+
+Application bundle generation complete. [2.741 seconds] - 2026-12-11T13:05:19.877Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Browser bundles    
+Initial chunk files | Names                 | Raw size
+main.js             | main                  |  8.71 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-QSJZYGSZ.js   | retail-product-detail | 18.36 kB | 
+
+
+Server bundles     
+Initial chunk files | Names                 | Raw size
+main.server.mjs     | main.server           | 10.11 kB | 
+
+Lazy chunk files    | Names                 | Raw size
+chunk-UHKG7HKK.mjs  | retail-product-detail | 18.35 kB | 
+
+Application bundle generation complete. [3.181 seconds] - 2026-12-11T13:05:24.898Z
+
+Component update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Initial chunk files | Names  | Raw size
+styles.css          | styles | 90.17 kB | 
+
+Application bundle generation complete. [0.851 seconds] - 2026-12-11T13:05:26.995Z
+
+Stylesheet update sent to client(s).
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Application bundle generation failed. [5.999 seconds] - 2026-12-11T13:06:43.084Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Application bundle generation failed. [3.160 seconds] - 2026-12-11T13:06:46.975Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Application bundle generation failed. [3.473 seconds] - 2026-12-11T13:06:52.281Z
+
+> Changes detected. Rebuilding...
+√ Changes detected. Rebuilding...
+Application bundle generation failed. [3.091 seconds] - 2026-12-11T13:07:47.718Z
+

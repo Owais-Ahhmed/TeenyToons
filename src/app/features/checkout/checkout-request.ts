@@ -13,6 +13,7 @@ export interface CheckoutDetails {
   city: string;
   notes: string;
   paymentMethod?: 'Cash' | 'Card';
+  paymentTransactionNo?: string | null;
 }
 export function buildCheckoutRequest(
   details: CheckoutDetails,
@@ -32,6 +33,7 @@ export function buildCheckoutRequest(
       ...(details.customerEmail.trim() ? { customerEmail: details.customerEmail.trim() } : {}),
       notes: details.notes,
       ...(details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}),
+      ...(details.paymentMethod === 'Card' ? { paymentTransactionNo: details.paymentTransactionNo ?? 'CARD-778899' } : {}),
     };
   }
   if (
@@ -52,6 +54,7 @@ export function buildCheckoutRequest(
     deliveryAddress: details.deliveryAddress,
     notes: details.notes,
     ...(details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}),
+    ...(details.paymentMethod === 'Card' ? { paymentTransactionNo: details.paymentTransactionNo ?? 'CARD-778899' } : {}),
   };
 }
 export function readPlacedOrder(response: unknown): Order {

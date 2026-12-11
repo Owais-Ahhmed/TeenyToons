@@ -1,0 +1,53 @@
+Port 8083 is in use on a wildcard address, but localhost:8083 is available. There may be another server running on a wildcard IP on port 8083.
+X [ERROR] TS2339: Property 'retailCharacters' does not exist on type 'Storefront'. [plugin angular-compiler]
+
+    C:/Project/git/EcommerceFrontend/src/app/features/storefront/storefront.html:77:204:
+      77 │ ...pdown">@for (character of retailCharacters; track character) { ...
+         ╵                            ~~~~~~~~~~~~~~~~
+
+  Error occurs in the template of component Storefront.
+
+    C:/Project/git/EcommerceFrontend/src/app/features/storefront/storefront.ts:44:15:
+      44 │   templateUrl: './storefront.html',
+         ╵                ~~~~~~~~~~~~~~~~~~~
+
+
+X [ERROR] TS2339: Property 'retailCharacters' does not exist on type 'Storefront'. [plugin angular-compiler]
+
+    C:/Project/git/EcommerceFrontend/src/app/features/storefront/storefront.html:77:204:
+      77 │ ...pdown">@for (character of retailCharacters; track character) { ...
+         ╵                            ~~~~~~~~~~~~~~~~
+
+  Error occurs in the template of component Storefront.
+
+    C:/Project/git/EcommerceFrontend/src/app/features/storefront/storefront.ts:44:15:
+      44 │   templateUrl: './storefront.html',
+         ╵                ~~~~~~~~~~~~~~~~~~~
+
+
+X [ERROR] TS2339: Property 'retailCharacters' does not exist on type 'Storefront'. [plugin angular-compiler]
+
+    C:/Project/git/EcommerceFrontend/src/app/features/storefront/storefront.html:77:204:
+      77 │ ...pdown">@for (character of retailCharacters; track character) { ...
+         ╵                            ~~~~~~~~~~~~~~~~
+
+  Error occurs in the template of component Storefront.
+
+    C:/Project/git/EcommerceFrontend/src/app/features/storefront/storefront.ts:44:15:
+      44 │   templateUrl: './storefront.html',
+         ╵                ~~~~~~~~~~~~~~~~~~~
+
+
+X [ERROR] TS2339: Property 'retailCharacters' does not exist on type 'Storefront'. [plugin angular-compiler]
+
+    C:/Project/git/EcommerceFrontend/src/app/features/storefront/storefront.html:77:204:
+      77 │ ...pdown">@for (character of retailCharacters; track character) { ...
+         ╵                            ~~~~~~~~~~~~~~~~
+
+  Error occurs in the template of component Storefront.
+
+    C:/Project/git/EcommerceFrontend/src/app/features/storefront/storefront.ts:44:15:
+      44 │   templateUrl: './storefront.html',
+         ╵                ~~~~~~~~~~~~~~~~~~~
+
+

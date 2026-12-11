@@ -51,7 +51,7 @@ import { productImage } from '../../core/models/product-image';
         </div>
       </div>
     }
-    <div class="hero-stamp">MADE FRESH<br /><b>Always.</b></div>
+    <div class="hero-stamp">{{ retail() ? 'MADE TO DELIGHT' : 'MADE FRESH' }}<br /><b>{{ retail() ? 'Always.' : 'Always.' }}</b></div>
     <div class="hero-controls">
       <div class="hero-dots" aria-label="Choose a slide">
         @for (slide of slides(); track $index; let i = $index) {
@@ -82,13 +82,14 @@ import { productImage } from '../../core/models/product-image';
 })
 export class HeroSlider {
   readonly products = input<Product[]>([]);
+  readonly retail = input(false);
   readonly paused = input(false);
   readonly explore = output<void>();
   readonly active = signal(0);
   readonly playing = signal(true);
   readonly hovered = signal(false);
   readonly focused = signal(false);
-  private readonly slideCopy = [
+  private readonly foodSlideCopy = [
     {
       eyebrow: 'FRESH FROM OUR KITCHEN',
       first: 'Your cravings.',
@@ -111,6 +112,11 @@ export class HeroSlider {
       action: 'Discover the menu',
     },
   ];
+  private readonly retailSlideCopy = [
+    { eyebrow: 'NEW ARRIVALS', first: 'Little joys.', second: 'Big smiles.', description: 'Discover playful finds, thoughtful gifts, and everyday essentials for every little moment.', action: 'Shop the collection' },
+    { eyebrow: 'MADE TO DELIGHT', first: 'Find a gift.', second: 'Make it special.', description: 'From character favourites to creative essentials, there is something lovely for everyone.', action: 'Find a favourite' },
+    { eyebrow: 'FOR EVERY ADVENTURE', first: 'Playful picks.', second: 'Ready to share.', description: 'Brighten birthdays, school days, and family moments with gifts made to be enjoyed.', action: 'Explore products' },
+  ];
   readonly slides = computed(() => {
     const seen = new Set<string>();
     const products = this.products().filter(p => {
@@ -118,9 +124,11 @@ export class HeroSlider {
       seen.add(p.imageUrl);
       return true;
     });
-    return this.slideCopy.map((copy, i) => {
+    const copySet = this.retail() ? this.retailSlideCopy : this.foodSlideCopy;
+    return copySet.map((copy, i) => {
       const product = products.length ? products[i % products.length] : undefined;
-      return { ...copy, image: product?.imageUrl ? productImage(product.imageUrl, 960) : '', originalImage: product?.imageUrl ?? '', productName: product?.name ?? '' };
+      const source = product?.imageUrls?.[0] || product?.imageUrl || '';
+      return { ...copy, image: source ? productImage(source, 2560) : '', originalImage: source, productName: product?.name ?? '' };
     });
   });
   showImage(event: Event) {

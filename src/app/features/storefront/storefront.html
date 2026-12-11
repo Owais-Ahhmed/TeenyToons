@@ -1,7 +1,19 @@
 <app-food-backdrop />
 <div class="storefront-shell" [class.checkout-active]="panel() === 'checkout'">
-<div class="announcement">GOOD FOOD. GREAT COMPANY. <span>Made fresh, just for you.</span></div>
+<div class="announcement">{{ config.retail ? 'GIFTS FOR EVERY LITTLE MOMENT.' : 'GOOD FOOD. GREAT COMPANY.' }} <span>{{ config.retail ? 'Playful finds, thoughtfully picked.' : 'Made fresh, just for you.' }}</span></div>
 <header class="site-header">
+  @if (config.retail) {
+    <a class="brand-logo ttn-header-logo" appBusinessLogo [businessLoaded]="!!store.business()" [logo]="config.logo || store.business()?.logo" [businessName]="store.business()?.name || 'Teeney Toons'" [shortCode]="store.business()?.shortCode || config.shortCode" href="/"></a>
+    <label class="ttn-header-search search">
+      <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <input id="menu-search" aria-label="Search products" placeholder="Search for bags, stationery, Disney, Smiggle & more..." [ngModel]="search()" (ngModelChange)="search.set($event); retailCollection.set(!!$event)" />
+    </label>
+    <div class="header-actions ttn-header-actions">
+      <button class="ttn-header-action" type="button" (click)="search.set('')"><span aria-hidden="true">♡</span> Wishlist</button>
+      <button class="ttn-header-action" type="button" (click)="panel.set('account')"><span aria-hidden="true">♙</span> Account</button>
+      <button class="cart-button" type="button" (click)="panel.set('cart')">Cart <span>{{ store.cart()?.itemCount || 0 }}</span></button>
+    </div>
+  } @else {
   <button class="location-button" (click)="panel.set('fulfillment')">
     <span class="round-icon" aria-hidden="true"
       ><svg width="20" height="20" viewBox="0 0 24 24" fill="none">
@@ -43,7 +55,7 @@
     appBusinessLogo
     [businessLoaded]="!!store.business()"
     [logo]="config.logo || store.business()?.logo"
-    [businessName]="store.business()?.name || 'Your restaurant'"
+    [businessName]="store.business()?.name || (config.retail ? 'Your store' : 'Your restaurant')"
     [shortCode]="store.business()?.shortCode || config.shortCode"
     href="/"
   ></a>
@@ -54,19 +66,52 @@
       Cart <span>{{ store.cart()?.itemCount || 0 }}</span>
     </button>
   </div>
+  }
 </header>
 @if (panel() !== 'checkout') {
 <main>
+  @if (config.retail) {
+    <nav class="ttn-retail-menu" aria-label="Retail navigation">
+      <details (toggle)="closeOtherRetailMenus($event)"><summary><span class="ttn-menu-icon" aria-hidden="true">☰</span><span>Shop by Category</span><span class="ttn-menu-caret" aria-hidden="true">⌄</span></summary><div class="ttn-menu-dropdown">@for (c of shortcutCategories(); track c.id) { <button type="button" (click)="goToCategory(c.id)">{{ c.name }}</button> }</div></details>
+      <details (toggle)="closeOtherRetailMenus($event)"><summary><span>Brands</span><span class="ttn-menu-caret" aria-hidden="true">⌄</span></summary><div class="ttn-menu-dropdown">@for (brand of characterCards(); track brand.name) { <button type="button" (click)="selectCharacter(brand.name)">{{ brand.name }}</button> }</div></details>
+      <details (toggle)="closeOtherRetailMenus($event)"><summary><span>Characters</span><span class="ttn-menu-caret" aria-hidden="true">⌄</span></summary><div class="ttn-menu-dropdown">@for (brand of characterCards(); track brand.name) { <button type="button" (click)="selectCharacter(brand.name)">{{ brand.name }}</button> }</div></details>
+      <button type="button" (click)="browse()">New Arrivals</button>
+      <button type="button" (click)="search.set(''); browse()">Best Sellers</button>
+      <button type="button" (click)="browse()">Deals <b>%</b></button>
+    </nav>
+  }
   <app-hero-slider
     [products]="store.preview() ? store.heroProducts() : (store.catalogLoaded() ? store.products() : store.heroProducts())"
+    [retail]="config.retail"
     class="reveal"
     [paused]="panel() !== null || selected() !== null"
     (explore)="browse()"
   />
+  @if (!config.retail) {
   <div class="service-strip reveal">
-    <span>✧ Freshly prepared</span><span>⌂ Delivery & pickup</span
-    ><span>♡ A little love in every bite</span>
+      <span>✧ Freshly prepared</span><span>⌂ Delivery & pickup</span><span>♡ A little love in every bite</span>
   </div>
+  }
+  @if (config.retail) {
+    <section class="ttn-shortcuts reveal" aria-label="Category shortcuts">
+      <div class="ttn-section-title"><h2>Category Shortcuts <span>✦</span></h2><button type="button" (click)="goToCategory('all')">View All →</button></div>
+      <div class="ttn-shortcut-track">
+        @for (c of shortcutCategories(); track c.id) { <button type="button" (click)="goToCategory(c.id)">@if (c.imageUrl) { <img [appCatalogImage]="productImage(c.imageUrl, 240)" [alt]="c.name" /> } @else { <span class="ttn-shortcut-placeholder">✦</span> }<strong>{{ c.name }}</strong></button> }
+      </div>
+    </section>
+    <section class="ttn-character-section reveal" aria-label="Shop by brands">
+      <div class="ttn-section-title"><h2>Shop by Brands <span>✦</span></h2><button type="button" (click)="characterFilter.set(''); browse()">View All →</button></div>
+      <div class="ttn-character-track">
+        @for (card of characterCards(); track card.name) { <button type="button" [class.active]="characterFilter() === card.name" (click)="selectCharacter(card.name)">@if (card.product?.imageUrls?.[0] || card.product?.imageUrl; as brandImage) { <img [appCatalogImage]="productImage(brandImage, 240)" [alt]="card.name" /> } @else { <span class="ttn-character-placeholder">♡</span> }<strong>{{ card.name }}</strong></button> }
+      </div>
+    </section>
+    <section class="ttn-promo-grid reveal">
+      <article class="ttn-promo-card arrivals"><div><h2>New Arrivals ✦</h2><p>Fresh picks<br />just in!</p><button type="button" class="primary" (click)="browse()">Shop Now →</button></div>@if (store.products()[0]?.imageUrl) { <img [appCatalogImage]="productImage(store.products()[0].imageUrl || '', 640)" alt="New arrivals" /> }</article>
+      <article class="ttn-promo-card sellers"><div><h2>Best Sellers ♡</h2><p>Loved by kids<br />&amp; parents!</p><button type="button" class="primary" (click)="browse()">Shop Now →</button></div>@if (store.products()[1]?.imageUrl) { <img [appCatalogImage]="productImage(store.products()[1].imageUrl || '', 640)" alt="Best sellers" /> }</article>
+    </section>
+    <section class="ttn-kids-banner reveal"><div><h2>Kids Room<br />Inspiration ♡</h2><p>Cute ideas to add<br />fun &amp; style to their space!</p><button type="button" class="primary" (click)="browse()">Explore Ideas →</button></div>@if (store.products()[2]?.imageUrl) { <img [appCatalogImage]="productImage(store.products()[2].imageUrl || '', 960)" alt="Kids room inspiration" /> }</section>
+    <section class="ttn-social-grid reveal"><article class="ttn-review-card"><h2>Customer Reviews ✦</h2><div class="ttn-stars">★★★★★</div><p>“Amazing quality and the cutest collection! My kids love it!”</p></article><article class="ttn-instagram-card"><h2>Follow Us on Instagram ♡</h2><p>@teeneytoons</p><div class="ttn-instagram-images">@for (p of store.products().slice(0, 3); track p.id) { @if (p.imageUrl) { <img [appCatalogImage]="productImage(p.imageUrl, 240)" [alt]="p.name" /> } }</div></article></section>
+  }
   @if (store.mode() === 'delivery' && store.deliveryAddress() && !store.locationId()) {
     <p class="notice">
       Delivery location saved: {{ store.deliveryAddress()!.area }},
@@ -78,30 +123,23 @@
       }}
     </p>
   }
-  @if (store.preview()) {
-    <div class="notice">
-      Design preview · Sample menu and temporary branding. Ordering is disabled.
-    </div>
-  }
-  @if (!store.preview() && store.business()) {
-    <button class="text-button" (click)="preview()">View restaurant design preview</button>
-  }
   @if (store.error()) {
     <div class="error-banner" role="alert">
       <span>{{ store.error() }}</span>
       <div>
         <button (click)="store.initialize()">Retry connection</button>
-        @if (!store.preview()) {
-          <button (click)="preview()">View design preview</button>
-        }
       </div>
     </div>
   }
+  @if (!config.retail || retailCollection()) {
   <section id="menu" class="menu-section reveal">
+    @if (config.retail) {
+      <div class="ttn-collection-heading"><button type="button" (click)="showRetailHome()">← Back to home</button><h1>{{ characterFilter() || (category() === 'all' ? 'All products' : (store.categories().find(c => c.id === category())?.name || 'Collection')) }}</h1><p>Find something special to make every moment brighter.</p></div>
+    }
     @if (store.popularProducts().length && !store.preview() && !search()) {
       <section class="popular-section" aria-label="Popular items">
-        <p class="eyebrow">CUSTOMER FAVOURITES</p>
-        <h2>Popular right now</h2>
+        <p class="eyebrow">{{ config.retail ? 'CUSTOMER FAVOURITES' : 'CUSTOMER FAVOURITES' }}</p>
+        <h2>{{ config.retail ? 'Popular picks' : 'Popular right now' }}</h2>
         <div class="popular-grid">
           @for (p of store.popularProducts(); track p.id) {
             <button class="popular-card" (click)="openProduct(p)">
@@ -127,10 +165,10 @@
     }
     <div class="section-heading">
       <div>
-        <p class="eyebrow">SOMETHING FOR EVERY CRAVING</p>
-        <h2>Find your next favourite<span>.</span></h2>
+        <p class="eyebrow">{{ config.retail ? 'SOMETHING FOR EVERY OCCASION' : 'SOMETHING FOR EVERY CRAVING' }}</p>
+        <h2>{{ config.retail ? 'Find your next favourite.' : 'Find your next favourite.' }}</h2>
       </div>
-      <label class="search"
+      @if (!config.retail) {<label class="search"
         ><svg
           class="search-icon"
           width="18"
@@ -149,14 +187,14 @@
         ><input
           id="menu-search"
           aria-label="Search menu"
-          placeholder="What are you craving?"
+          [placeholder]="config.retail ? 'What are you looking for?' : 'What are you craving?'"
           [ngModel]="search()"
           (ngModelChange)="search.set($event)"
-      /></label>
+      /></label>}
     </div>
     <nav class="category-nav" aria-label="Menu categories">
       <button [class.active]="category() === 'all'" (click)="goToCategory('all')">
-        All favourites
+        {{ config.retail ? 'All products' : 'All favourites' }}
       </button>
       @for (c of store.categories(); track c.id) {
         <button [class.active]="category() === c.id" (click)="goToCategory(c.id)">
@@ -165,7 +203,7 @@
       }
     </nav>
     @if (store.loading()) {
-      <div class="empty-state" role="status">Getting the kitchen ready…</div>
+      <div class="empty-state" role="status">{{ config.retail ? 'Loading the collection…' : 'Getting the kitchen ready…' }}</div>
     } @else if (visible().length) {
       @for (section of categorySections(); track section.id; let sectionIndex = $index) {
       <section class="category-products" [attr.data-category]="section.id" [attr.aria-labelledby]="'category-heading-' + section.id">
@@ -196,10 +234,10 @@
                   (error)="imageError($event)"
                 />
               } @else {
-                <span class="image-placeholder">Fresh from the kitchen</span>
+                <span class="image-placeholder">{{ config.retail ? 'Product image coming soon' : 'Fresh from the kitchen' }}</span>
               }
-              @if (p.originalPrice && p.originalPrice > p.sellingPrice) {
-                <span class="food-badge">A LITTLE TREAT</span>
+              @if (discountLabel(p); as discount) {
+                <span class="discount-badge">{{ discount }}</span>
               }
             </button>
             <div class="product-content">
@@ -238,19 +276,19 @@
         <h3>
           {{
             search()
-              ? 'No dishes found'
+              ? (config.retail ? 'No products found' : 'No dishes found')
               : store.catalogLoaded()
-                ? 'The menu is being prepared'
-                : 'Your table is almost ready'
+                ? (config.retail ? 'The collection is being prepared' : 'Your table is almost ready')
+                : (config.retail ? 'Your collection is almost ready' : 'Your table is almost ready')
           }}
         </h3>
         <p>
           {{
             search()
-              ? 'Try another name or category.'
+              ? (config.retail ? 'Try another product or category.' : 'Try another name or category.')
               : store.catalogLoaded()
-                ? 'No menu items are available at this branch right now. Please check again shortly.'
-                : 'Choose your order type and location to discover the menu.'
+                ? (config.retail ? 'No products are available at this branch right now. Please check again shortly.' : 'No menu items are available at this branch right now. Please check again shortly.')
+                : 'Choose your order type and location to discover the collection.'
           }}
         </p>
         @if (!search() && store.catalogLoaded()) {
@@ -261,11 +299,14 @@
       </div>
     }
   </section>
-  <section class="closing-banner" appReveal>
-    <span class="eyebrow">A GOOD DAY STARTS WITH GOOD FOOD</span>
-    <h2>Stay in. We’ll bring the flavour.</h2>
-    <button class="primary" (click)="browse()">Find your favourite ↗</button>
-  </section>
+  }
+  @if (!config.retail) {
+    <section class="closing-banner" appReveal>
+      <span class="eyebrow">A GOOD DAY STARTS WITH GOOD FOOD</span>
+      <h2>Stay in. We’ll bring the flavour.</h2>
+      <button class="primary" (click)="browse()">Find your favourite ↗</button>
+    </section>
+  }
 </main>
 } @else {
   <main class="checkout-page" aria-label="Place order">
@@ -274,6 +315,9 @@
   </main>
 }
 <footer>
+  @if (config.retail) {
+    <section class="ttn-newsletter" aria-label="Teeney family newsletter"><div><h2>Join the Teeney Family! ♡</h2><p>Be the first to know about new arrivals, exclusive deals and fun collections.</p></div><form (submit)="$event.preventDefault()"><input type="email" aria-label="Email address" placeholder="Enter your email address" required /><button class="primary" type="submit">Subscribe →</button></form></section>
+  }
   <button class="text-button" (click)="panel.set('tracking')">Track your order</button>
   <a
     class="brand-logo"
@@ -281,18 +325,18 @@
     appBusinessLogo
     [businessLoaded]="!!store.business()"
       [logo]="config.logo || store.business()?.logo"
-    [businessName]="store.business()?.name || 'Your restaurant'"
+    [businessName]="store.business()?.name || (config.retail ? 'Your store' : 'Your restaurant')"
     [shortCode]="store.business()?.shortCode || config.shortCode"
   ></a>
-  <p>Freshly made. Happily shared.</p>
+  <p>{{ config.retail ? 'Little joys. Happily shared.' : 'Freshly made. Happily shared.' }}</p>
   <button class="text-button" type="button" (click)="panel.set('account')">View my orders</button>
   <span
-    >{{ store.business()?.name || 'Your restaurant' }} ·
+    >{{ store.business()?.name || (config.retail ? 'Your store' : 'Your restaurant') }} ·
     {{ store.location()?.phone || 'Online ordering' }}</span
   ><small>© 2026 {{ store.business()?.name || 'Restaurant' }}. All rights reserved.</small>
 </footer>
 @if (panel() === 'fulfillment') {
-  <app-modal title="How shall we serve you?" (dismiss)="panel.set(null)"
+  <app-modal title="How shall we serve you?" (dismiss)="checkoutAfterFulfillment.set(false); panel.set(null)"
     ><p class="muted">Your favourites, your way.</p>
     <div class="segmented">
       <button [class.active]="draftMode() === 'delivery'" (click)="changeFulfillment('delivery')">
@@ -338,7 +382,7 @@
     }
     <p class="detail-description">{{ p.description }}</p>
     <strong class="detail-price">{{ selectedPrice() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
-    <p class="muted">Prepared fresh when you order.</p>
+    <p class="muted">{{ config.retail ? 'Packed with care when you order.' : 'Prepared fresh when you order.' }}</p>
     @if (optionsLoading()) { <p class="muted" role="status">Loading product options…</p> }
     @if (optionsError()) { <p class="form-error" role="alert">{{ optionsError() }}</p> }
     @if (variants().length) {
@@ -438,7 +482,7 @@
       </section>
       @if (store.error()) { <p class="form-error" role="alert">{{ store.error() }}</p> }
       </div>
-      <div class="cart-checkout"><button class="primary full" [disabled]="store.busy()" (click)="panel.set('checkout')">Checkout <span aria-hidden="true">→</span></button></div>
+      <div class="cart-checkout"><button class="primary full" [disabled]="store.busy()" (click)="beginCheckout()">Checkout <span aria-hidden="true">→</span></button></div>
     } @else {
       <div class="empty-state">
         <h3>A little empty, a lot of possibilities.</h3>

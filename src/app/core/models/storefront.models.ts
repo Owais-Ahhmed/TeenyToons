@@ -33,6 +33,10 @@ export interface Product {
   slug: string;
   description?: string;
   imageUrl?: string;
+  imageUrls?: string[];
+  brandId?: string | null;
+  brandName?: string | null;
+  brandDescription?: string | null;
   sellingPrice: number;
   originalPrice?: number;
   categoryId?: string;
@@ -41,6 +45,8 @@ export interface Product {
   isPopular?: boolean;
   discountId?: string | null;
   discountName?: string | null;
+  discountType?: string | null;
+  discountValue?: number | null;
   discountPercentage?: number;
   discountAmount?: number;
   discountStartDate?: string | null;
@@ -59,6 +65,8 @@ export interface CartItem {
   discountAmount?: number;
   discountId?: string | null;
   discountName?: string | null;
+  discountType?: string | null;
+  discountValue?: number | null;
   discountPercentage?: number;
 }
 export interface ProductVariant {
@@ -150,6 +158,7 @@ export interface CheckoutRequest {
   notes: string;
   deliveryAreaId?: string | null;
   paymentMethod?: 'Cash' | 'Card';
+  paymentTransactionNo?: string | null;
   promoCode?: string;
   expectedPromoDiscount?: number;
   expectedTotalAmount?: number;
@@ -207,11 +216,17 @@ export interface OrderTracking {
 
 export interface CatalogVariant {
   imageUrl?: string;
+  imageUrls?: string[];
+  brandId?: string | null;
+  brandName?: string | null;
+  brandDescription?: string | null;
   ecommerceProductId: string;
   productVariantId: string;
   name: string;
   originalPrice?: number;
   sellingPrice: number;
+  discountType?: string | null;
+  discountValue?: number | null;
   isAvailable?: boolean;
   maxOrderQuantity?: number;
 }

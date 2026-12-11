@@ -63,6 +63,25 @@ import { Order } from '../../core/models/storefront.models';
         <strong>Order history</strong
         ><button class="text-button" (click)="store.logout(); orders.set([])">Sign out</button>
       </div>
+      @if (store.loyalty(); as loyalty) {
+        <section class="loyalty-summary" aria-label="Loyalty summary">
+          <div class="loyalty-summary-heading">
+            <strong>{{ loyalty.loyaltyProgramName || 'Loyalty rewards' }}</strong>
+            @if (loyalty.membershipTierName) { <span>{{ loyalty.membershipTierName }}</span> }
+          </div>
+          <div class="loyalty-summary-grid">
+            <div><small>Points</small><strong>{{ loyalty.pointsBalance }}</strong></div>
+            <div><small>Cash value</small><strong>{{ loyalty.availableCashValue | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong></div>
+          </div>
+          @if (loyalty.canRedeem) {
+            <p class="muted">Redeem from {{ loyalty.minimumRedeemPoints }} points · {{ loyalty.membershipTierCode || 'Eligible member' }}</p>
+          } @else {
+            <p class="muted">Minimum to redeem: {{ loyalty.minimumRedeemPoints }} points</p>
+          }
+        </section>
+      } @else if (store.loyaltyError()) {
+        <p class="notice">{{ store.loyaltyError() }}</p>
+      }
       <button class="text-button" (click)="load()" [disabled]="busy()">
         {{ busy() ? 'Loading…' : 'Refresh orders' }}
       </button>
@@ -142,6 +161,7 @@ export class Account implements OnDestroy {
       });
       if (!result.customerSessionToken) throw new Error();
       this.store.saveSession(result.customerSessionToken);
+      await this.store.restoreCustomer();
       await this.load();
     } catch {
       this.error.set('The code could not be verified. Check it or request a new code.');
