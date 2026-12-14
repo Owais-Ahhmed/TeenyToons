@@ -1,8 +1,4 @@
 /* Add client-specific styling here. This file loads after the default theme.
-   Example:
-   :root[data-business-code='TGH'] {
-     --client-brand-primary: #23513b;
-     --client-brand-font: 'Segoe UI', sans-serif;
-   }
+   Add business-specific selectors here when needed.
    Normal CSS selectors can customize layout, buttons, cards and other components.
 */

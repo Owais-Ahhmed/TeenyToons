@@ -14,9 +14,16 @@ import { inject, Injectable, signal } from "@angular/core";
 import { HttpClient, HttpHeaders, HttpParams } from "@angular/common/http";
 import { firstValueFrom, timeout } from "rxjs";
 
+// src/environments/environment.ts
+var environment = {
+  apiBaseUrl: "https://grocery-pos-api.retale.tech/apigateway"
+};
+
 // src/app/config/business.config.ts
 var BUSINESS_CONFIG = {
-  shortCode: "TGH",
+  shortCode: "TTN",
+  retail: true,
+  logo: "/branding/teeneytoons/logo.jpg",
   // Required for delivery until the backend provides delivery-area routing.
   deliveryLocationId: "",
   deliveryCharge: null
@@ -34,7 +41,8 @@ function buildCheckoutRequest(details, cartId, mode, location, deliveryArea) {
       customerMobile: details.customerMobile,
       ...details.customerEmail.trim() ? { customerEmail: details.customerEmail.trim() } : {},
       notes: details.notes,
-      ...details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}
+      ...details.paymentMethod ? { paymentMethod: details.paymentMethod } : {},
+      ...details.paymentMethod === "Card" ? { paymentTransactionNo: details.paymentTransactionNo ?? "CARD-778899" } : {}
     };
   }
   if (!deliveryArea?.id || !Number.isFinite(deliveryArea.deliveryCharges) || deliveryArea.deliveryCharges < 0)
@@ -50,7 +58,8 @@ function buildCheckoutRequest(details, cartId, mode, location, deliveryArea) {
     ...details.customerEmail.trim() ? { customerEmail: details.customerEmail.trim() } : {},
     deliveryAddress: details.deliveryAddress,
     notes: details.notes,
-    ...details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}
+    ...details.paymentMethod ? { paymentMethod: details.paymentMethod } : {},
+    ...details.paymentMethod === "Card" ? { paymentTransactionNo: details.paymentTransactionNo ?? "CARD-778899" } : {}
   };
 }
 function readPlacedOrder(response) {
@@ -75,7 +84,7 @@ function readTracking(response) {
 // src/app/core/api/storefront-api.ts
 var StorefrontApi = class {
   http = inject(HttpClient);
-  base = "/storefront-api/api";
+  base = environment.apiBaseUrl;
   cartImages = signal({});
   imageKey(id) {
     return `ecommerce:${BUSINESS_CONFIG.shortCode}:image:${id}`;
@@ -99,13 +108,9 @@ var StorefrontApi = class {
   business() {
     return firstValueFrom(
       this.http.get("/storefront-api/business", {
-        params: { code: BUSINESS_CONFIG.shortCode, _t: Date.now().toString() },
-        headers: new HttpHeaders({ "Cache-Control": "no-cache" }),
-        responseType: "text"
+        params: { code: BUSINESS_CONFIG.shortCode }
       })
-    ).then((raw) => JSON.parse(raw)).catch((e) => {
-      throw new Error(`business request failed: status=${e?.status ?? "unknown"} url=${e?.url ?? "unknown"} message=${e?.message ?? "unknown"}`);
-    });
+    );
   }
   scope(businessId, businessLocationId) {
     return new HttpParams().set("businessId", businessId).set("businessLocationId", businessLocationId);
@@ -197,11 +202,24 @@ var StorefrontApi = class {
     return { ...response.product, hasVariants, variants };
   }
   normalizeCart(response) {
+    const cart = response.cart;
+    const subtotal = cart.subTotal;
+    const originalSubtotal = cart.originalSubtotal ?? cart.originalSubTotal;
+    const discountAmount = cart.discountAmount ?? (typeof originalSubtotal === "number" && originalSubtotal > subtotal ? originalSubtotal - subtotal : 0);
     return {
-      ...response.cart,
-      subtotal: response.cart.subTotal,
-      items: response.cart.items.map((item) => ({ ...item, imageUrl: item.imageUrl || this.savedImage(item.ecommerceProductId) }))
+      ...cart,
+      subtotal,
+      originalSubtotal,
+      discountAmount,
+      items: cart.items.map((item) => ({ ...item, imageUrl: item.imageUrl || this.savedImage(item.ecommerceProductId) }))
     };
+  }
+  async quotePromoCode(cartId, guestToken, promoCode) {
+    return this.post(
+      `EcommerceCart/${encodeURIComponent(cartId)}/quote-promo-code`,
+      { promoCode },
+      this.guest(guestToken)
+    );
   }
   async createCart(businessId, businessLocationId, guestToken) {
     return this.normalizeCart(
@@ -328,6 +346,20 @@ var StorefrontApi = class {
     let headers = this.guest(guest);
     if (session) headers = headers.set("X-Customer-Session", session);
     return readPlacedOrder(await this.post("EcommerceOrder/place-order", body, headers));
+  }
+  async checkoutRaw(body, guest, session) {
+    let headers = this.guest(guest);
+    if (session) headers = headers.set("X-Customer-Session", session);
+    return this.post("EcommerceOrder/place-order", body, headers);
+  }
+  async promoCheckoutStatus(cartId, guest, session) {
+    let headers = this.guest(guest);
+    if (session) headers = headers.set("X-Customer-Session", session);
+    return this.get(
+      `EcommerceOrder/promo-checkout/${encodeURIComponent(cartId)}`,
+      void 0,
+      headers
+    );
   }
 };
 StorefrontApi = __decorateClass([
@@ -468,9 +500,6 @@ var StorefrontStore = class {
   customer = signal2(null);
   loyalty = signal2(null);
   loyaltyError = signal2("");
-  addresses = signal2([]);
-  addressesLoading = signal2(false);
-  addressesError = signal2("");
   deliveryAddress = signal2(null);
   syncStorageKey(locationId) {
     return `ecommerce:${BUSINESS_CONFIG.shortCode}:${locationId}:product-sync`;
@@ -487,7 +516,7 @@ var StorefrontStore = class {
     const response = await this.api.syncProducts(
       businessId,
       locationId,
-      this.readLastSyncDate(locationId)
+      null
     );
     const returnedDate = response && typeof response === "object" && "lastSyncDate" in response && typeof response.lastSyncDate === "string" && !Number.isNaN(Date.parse(response.lastSyncDate)) ? response.lastSyncDate : (/* @__PURE__ */ new Date()).toISOString();
     try {
@@ -566,6 +595,7 @@ var StorefrontStore = class {
       this.categories.set([]);
       this.catalogLoaded.set(false);
       this.guestToken.set("");
+      this.sessionToken.set("");
       this.fail(e);
       return false;
     } finally {
@@ -612,13 +642,13 @@ var StorefrontStore = class {
         }))
       };
       this.business.set(resolvedBusiness);
-      this.restoreCustomer();
       const heroBranch = resolvedBusiness.businessLocations.find((l) => !l.deleted && l.published);
       if (heroBranch) void this.api.products(resolvedBusiness.id, heroBranch.id).then((products) => {
         if (this.business()?.id === resolvedBusiness.id) this.heroProducts.set(products);
       }).catch(() => {
       });
       if (this.deliveryAddress()?.deliveryAreaId) await this.useDelivery();
+      else if (BUSINESS_CONFIG.retail && heroBranch) await this.select("pickup", heroBranch.id);
     } catch (e) {
       this.fail(e);
       if (!this.business()) this.brandTheme.unavailable();
@@ -634,6 +664,7 @@ var StorefrontStore = class {
     await this.loadPaymentTaxRules();
     this.cart.set(null);
     this.guestToken.set("");
+    this.sessionToken.set("");
     this.products.set([]);
     this.popularProducts.set([]);
     this.popularError.set("");
@@ -670,9 +701,10 @@ var StorefrontStore = class {
       } catch {
       }
       try {
-        this.sessionToken.set(sessionStorage.getItem(this.sessionStorageKey()) || "");
+        this.sessionToken.set(sessionStorage.getItem(this.storageKey() + ":session") || "");
       } catch {
       }
+      if (this.sessionToken()) void this.restoreCustomer();
     } catch (e) {
       this.fail(e);
     } finally {
@@ -758,6 +790,22 @@ var StorefrontStore = class {
       this.busy.set(false);
     }
   }
+  async clearCart() {
+    const cart = this.cart();
+    if (!cart || !cart.items.length || this.busy()) return;
+    this.busy.set(true);
+    try {
+      for (const item of cart.items) {
+        await this.api.remove(cart.cartId, this.guestToken(), item.id);
+      }
+      this.cart.set(await this.api.cart(cart.cartId, this.guestToken()));
+      this.error.set("");
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
   async loadPopular(businessId, locationId) {
     try {
       const products = await this.api.popularProducts(businessId, locationId);
@@ -772,78 +820,29 @@ var StorefrontStore = class {
   }
   saveSession(token) {
     this.sessionToken.set(token);
+    this.customer.set(null);
+    this.loyalty.set(null);
+    this.loyaltyError.set("");
     try {
-      sessionStorage.setItem(`ecommerce:${BUSINESS_CONFIG.shortCode}:session`, token);
+      sessionStorage.setItem(this.storageKey() + ":session", token);
     } catch {
     }
-    void this.restoreCustomer();
-  }
-  sessionStorageKey() {
-    return `ecommerce:${BUSINESS_CONFIG.shortCode}:session`;
   }
   async restoreCustomer() {
-    if (!this.business()) return;
-    if (!this.sessionToken()) {
-      try {
-        this.sessionToken.set(sessionStorage.getItem(this.sessionStorageKey()) || "");
-      } catch {
-      }
-    }
     const token = this.sessionToken();
     if (!token) return;
     try {
       this.customer.set(await this.api.customerMe(token));
-      this.loadLoyalty();
-      this.loadAddresses();
-    } catch (e) {
-      if (e instanceof HttpErrorResponse2 && e.status === 401) this.logout();
+    } catch {
+      return;
     }
-  }
-  async loadLoyalty() {
-    const token = this.sessionToken();
-    if (!token) return;
-    this.loyaltyError.set("");
     try {
+      this.loyaltyError.set("");
       this.loyalty.set(await this.api.loyaltySummary(token));
     } catch (e) {
       this.loyalty.set(null);
-      this.loyaltyError.set(e instanceof HttpErrorResponse2 && e.status === 502 ? "Loyalty temporarily unavailable." : "Loyalty details are temporarily unavailable.");
+      this.loyaltyError.set(e instanceof HttpErrorResponse2 && e.status === 502 ? "Loyalty temporarily unavailable." : "Unable to load loyalty details right now.");
     }
-  }
-  async loadAddresses() {
-    const token = this.sessionToken();
-    if (!token) return;
-    this.addressesLoading.set(true);
-    this.addressesError.set("");
-    try {
-      const rows = await this.api.addresses(token);
-      this.addresses.set(Array.isArray(rows) ? rows : []);
-    } catch (e) {
-      if (e instanceof HttpErrorResponse2 && e.status === 401) this.logout();
-      this.addressesError.set("Saved addresses are temporarily unavailable.");
-    } finally {
-      this.addressesLoading.set(false);
-    }
-  }
-  async selectSavedAddress(address) {
-    if (!address.businessLocationId || !address.deliveryAreaId) return false;
-    this.setDeliveryAddress({
-      deliveryAreaId: address.deliveryAreaId,
-      lat: address.latitude ?? null,
-      lng: address.longitude ?? null,
-      pinConfirmed: address.latitude != null && address.longitude != null,
-      city: address.city,
-      area: address.area
-    });
-    this.deliveryMapping.set({
-      id: address.deliveryAreaId,
-      areaName: address.area,
-      cityName: address.city,
-      businessLocationId: address.businessLocationId,
-      branchName: address.branchName || "",
-      deliveryCharges: Number(address.deliveryCharges ?? 0)
-    });
-    return this.locationId() === address.businessLocationId && !!this.cart() ? true : this.select("delivery", address.businessLocationId).then(() => this.locationId() === address.businessLocationId && !!this.cart());
   }
   completeOrder() {
     this.cart.set(null);
@@ -857,10 +856,9 @@ var StorefrontStore = class {
     this.sessionToken.set("");
     this.customer.set(null);
     this.loyalty.set(null);
-    this.addresses.set([]);
     this.loyaltyError.set("");
     try {
-      sessionStorage.removeItem(this.sessionStorageKey());
+      sessionStorage.removeItem(this.storageKey() + ":session");
     } catch {
     }
   }
@@ -909,18 +907,13 @@ function saveRecentOrder(code, orderNumber, now = Date.now()) {
 }
 
 // src/app/features/checkout/checkout.ts
-import { Component as Component2, computed as computed3, inject as inject5, signal as signal4 } from "@angular/core";
+import { Component as Component4, computed as computed5, inject as inject7, signal as signal6 } from "@angular/core";
 import { FormBuilder as FormBuilder2, ReactiveFormsModule as ReactiveFormsModule2, Validators as Validators2 } from "@angular/forms";
 import { CurrencyPipe as CurrencyPipe2 } from "@angular/common";
-import { HttpErrorResponse as HttpErrorResponse4 } from "@angular/common/http";
+import { HttpErrorResponse as HttpErrorResponse5 } from "@angular/common/http";
 
 // src/app/features/tracking/order-tracking.ts
 import { HubConnectionBuilder, HttpTransportType, LogLevel } from "@microsoft/signalr";
-
-// src/environments/environment.ts
-var environment = {
-  apiBaseUrl: "https://grocery-pos-api.retale.tech/apigateway"
-};
 
 // src/app/core/api/tracking-error.ts
 import { HttpErrorResponse as HttpErrorResponse3 } from "@angular/common/http";
@@ -1212,7 +1205,14 @@ OrderTracking = __decorateClass([
         } @else {
           <ol class="tracking-steps">
             @for (step of steps(); track step; let i = $index) {
-              <li [class.complete]="i <= stepIndex()">{{ statusLabel(step) }}</li>
+              <li
+                [class.completed]="i < stepIndex()"
+                [class.latest]="i === stepIndex()"
+                [attr.aria-current]="i === stepIndex() ? 'step' : null"
+              >
+                @if (i < stepIndex()) { <span class="tracking-step-check" aria-hidden="true">\u2713</span> }
+                <span>{{ statusLabel(step) }}</span>
+              </li>
             }
           </ol>
         }
@@ -1238,31 +1238,463 @@ OrderTracking = __decorateClass([
   })
 ], OrderTracking);
 
+// src/app/shared/components/theme-select.ts
+import {
+  Component as Component2,
+  DestroyRef,
+  ElementRef as ElementRef2,
+  computed as computed3,
+  inject as inject5,
+  input as input2,
+  output,
+  signal as signal4
+} from "@angular/core";
+import { gsap } from "gsap";
+var selectId = 0;
+var ThemeSelect = class {
+  label = input2("Select an option");
+  value = input2("");
+  options = input2.required();
+  placeholder = input2("Select an option");
+  valueChange = output();
+  open = signal4(false);
+  search = signal4("");
+  active = signal4(0);
+  id = `theme-select-${++selectId}`;
+  filtered = computed3(
+    () => this.options().filter((o) => o.label.toLowerCase().includes(this.search().toLowerCase()))
+  );
+  selectedLabel = computed3(
+    () => this.options().find((o) => o.value === this.value())?.label || this.placeholder()
+  );
+  host = inject5(ElementRef2);
+  destroy = inject5(DestroyRef);
+  frame = 0;
+  constructor() {
+    const outside = (e) => {
+      if (e.target instanceof Node && !this.host.nativeElement.contains(e.target)) this.close();
+    };
+    this.host.nativeElement.ownerDocument.addEventListener("pointerdown", outside);
+    this.destroy.onDestroy(() => {
+      cancelAnimationFrame(this.frame);
+      this.host.nativeElement.ownerDocument.removeEventListener("pointerdown", outside);
+      gsap.killTweensOf(this.host.nativeElement.querySelector(".select-menu"));
+    });
+  }
+  toggle() {
+    if (this.open()) {
+      this.close();
+      return;
+    }
+    this.search.set("");
+    this.active.set(
+      Math.max(
+        0,
+        this.options().findIndex((o) => o.value === this.value())
+      )
+    );
+    this.open.set(true);
+    this.frame = requestAnimationFrame(() => {
+      const menu = this.host.nativeElement.querySelector(".select-menu");
+      if (menu && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        gsap.from(menu, {
+          opacity: 0,
+          y: -5,
+          duration: 0.18,
+          ease: "power2.out",
+          clearProps: "all"
+        });
+      this.scroll();
+    });
+  }
+  close() {
+    cancelAnimationFrame(this.frame);
+    this.open.set(false);
+  }
+  choose(value) {
+    this.valueChange.emit(value);
+    this.close();
+    this.host.nativeElement.querySelector(".select-trigger")?.focus();
+  }
+  filter(event) {
+    this.search.set(event.target.value);
+    this.active.set(0);
+  }
+  key(event) {
+    if (event.key === "Escape" && this.open()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.close();
+      this.host.nativeElement.querySelector(".select-trigger")?.focus();
+      return;
+    }
+    if (event.key === "Tab") {
+      if (!event.shiftKey && this.open() && event.target instanceof HTMLButtonElement) return;
+      this.close();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!this.open()) {
+        this.toggle();
+        return;
+      }
+      const length = this.filtered().length;
+      if (length)
+        this.active.set((this.active() + (event.key === "ArrowDown" ? 1 : -1) + length) % length);
+      this.scroll();
+    } else if ((event.key === "Enter" || event.key === " ") && this.open() && !(event.key === " " && event.target instanceof HTMLInputElement)) {
+      event.preventDefault();
+      const option = this.filtered()[this.active()];
+      if (option) this.choose(option.value);
+    }
+  }
+  scroll() {
+    this.host.nativeElement.querySelector(`#${this.id}-${this.active()}`)?.scrollIntoView({ block: "nearest" });
+  }
+};
+ThemeSelect = __decorateClass([
+  Component2({
+    selector: "app-theme-select",
+    template: ` <div class="theme-select field">
+    <span [id]="id + '-label'">{{ label() }}</span>
+    <button
+      type="button"
+      class="select-trigger"
+      role="combobox"
+      aria-haspopup="listbox"
+      [attr.aria-labelledby]="id + '-label'"
+      [attr.aria-expanded]="open()"
+      [attr.aria-controls]="open() ? id : null"
+      [attr.aria-activedescendant]="open() && filtered().length ? id + '-' + active() : null"
+      (click)="toggle()"
+      (keydown)="key($event)"
+    >
+      <span [class.select-placeholder]="!value()">{{ selectedLabel() }}</span
+      ><svg
+        [class.turned]="open()"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="m6 9 6 6 6-6"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+    @if (open()) {
+      <div class="select-menu">
+        <input
+          class="select-search"
+          aria-label="Filter options"
+          placeholder="Search\u2026"
+          [value]="search()"
+          (input)="filter($event)"
+          (keydown)="key($event)"
+        />
+        <div class="select-options" role="listbox" [id]="id" [attr.aria-labelledby]="id + '-label'">
+          @for (option of filtered(); track option.value; let i = $index) {
+            <button
+              type="button"
+              role="option"
+              tabindex="-1"
+              [id]="id + '-' + i"
+              [attr.aria-selected]="option.value === value()"
+              [class.highlighted]="active() === i"
+              (mouseenter)="active.set(i)"
+              (click)="choose(option.value)"
+            >
+              <span>{{ option.label }}</span>
+              @if (option.value === value()) {
+                <span class="select-check" aria-hidden="true">\u2713</span>
+              }
+            </button>
+          } @empty {
+            <p class="select-empty">No matching options</p>
+          }
+        </div>
+      </div>
+    }
+  </div>`
+  })
+], ThemeSelect);
+
+// src/app/features/fulfillment/delivery-location.ts
+import { afterNextRender as afterNextRender2, Component as Component3, DestroyRef as DestroyRef2, computed as computed4, effect as effect2, inject as inject6, input as input3, output as output2, signal as signal5 } from "@angular/core";
+import { isPlatformBrowser } from "@angular/common";
+import { PLATFORM_ID } from "@angular/core";
+import { HttpClient as HttpClient2, HttpErrorResponse as HttpErrorResponse4 } from "@angular/common/http";
+import { firstValueFrom as firstValueFrom2 } from "rxjs";
+var DeliveryLocation = class {
+  businessId = input3("");
+  locations = input3([]);
+  initial = input3(null);
+  /** Checkout can persist as soon as an API-backed delivery area is chosen. */
+  autoSave = input3(false);
+  selected = output2();
+  api = inject6(StorefrontApi);
+  http = inject6(HttpClient2);
+  platform = inject6(PLATFORM_ID);
+  destroy = inject6(DestroyRef2);
+  allAreas = signal5([]);
+  areasLoading = signal5(false);
+  areasError = signal5("");
+  city = signal5("");
+  branchId = signal5("");
+  areaId = signal5("");
+  locating = signal5(false);
+  busy = signal5(false);
+  confirmed = signal5(false);
+  error = signal5("");
+  // The business endpoint may return city IDs while the delivery-area endpoint
+  // already returns the public city names. Use both sources so the selector is
+  // still usable when city-name enrichment is unavailable.
+  cityOptions = computed4(() => Array.from(new Set([
+    ...this.locations().map((location) => location.cityName?.trim()),
+    ...this.allAreas().map((area) => area.cityName?.trim())
+  ].filter((city) => !!city))).sort().map((name) => ({ value: name, label: name })));
+  areas = computed4(() => this.allAreas().filter((area) => area.cityName.toLowerCase() === this.city().toLowerCase() && (!this.branchId() || area.businessLocationId === this.branchId())));
+  branchOptions = computed4(() => this.locations().filter((location) => location.cityName?.toLowerCase() === this.city().toLowerCase()).map((location) => ({ value: location.id, label: location.name })).sort((a, b) => a.label.localeCompare(b.label)));
+  areaOptions = computed4(() => this.areas().map((area) => ({ value: area.id, label: `${area.areaName} \u2014 Rs. ${area.deliveryCharges}` })));
+  chosen = computed4(() => this.areas().find((area) => area.id === this.areaId()));
+  disposed = false;
+  sequence = 0;
+  areaSequence = 0;
+  currentLat = null;
+  currentLng = null;
+  constructor() {
+    effect2(() => {
+      const id = this.businessId();
+      const initialCity = this.locations().find((location) => !!location.cityName)?.cityName || "";
+      if (isPlatformBrowser(this.platform) && id) void this.loadAreas(id, initialCity);
+    });
+    afterNextRender2(() => {
+      const saved = this.initial();
+      if (saved) {
+        this.currentLat = saved.lat;
+        this.currentLng = saved.lng;
+        this.confirmed.set(saved.pinConfirmed === true);
+      }
+    });
+    this.destroy.onDestroy(() => {
+      this.disposed = true;
+      this.sequence++;
+      this.areaSequence++;
+    });
+  }
+  async loadAreas(id, requestedCity = "") {
+    if (!id) return void 0;
+    const seq = ++this.areaSequence;
+    this.areasLoading.set(true);
+    this.areasError.set("");
+    try {
+      const areas = await this.api.deliveryAreas(id, requestedCity || void 0);
+      if (this.disposed || seq !== this.areaSequence) return;
+      if (!Array.isArray(areas)) throw new Error();
+      this.allAreas.set(areas);
+      const saved = this.initial();
+      const restored = areas.find((area) => area.id === saved?.deliveryAreaId);
+      const savedCity = restored?.cityName || saved?.city || "";
+      const businessCity = this.locations().find((location) => location.cityName?.toLowerCase() === savedCity.toLowerCase())?.cityName;
+      const areaCity = areas.find((area) => !!area.cityName)?.cityName || "";
+      this.city.set(requestedCity || businessCity || areaCity || this.locations().find((location) => !!location.cityName)?.cityName || "");
+      this.selectBranch(restored?.businessLocationId);
+      this.areaId.set(restored?.id || "");
+      return areas;
+    } catch {
+      if (seq === this.areaSequence) this.areasError.set("We could not load delivery areas. Please try again.");
+      return void 0;
+    } finally {
+      if (seq === this.areaSequence) this.areasLoading.set(false);
+    }
+  }
+  changeCity(city) {
+    this.city.set(city);
+    this.selectBranch();
+    this.areaId.set("");
+    this.error.set("");
+    void this.loadAreas(this.businessId(), city);
+  }
+  changeBranch(branchId) {
+    this.branchId.set(branchId);
+    const matching = this.areas();
+    this.selectArea(matching.length === 1 ? matching[0].id : "");
+    this.error.set("");
+  }
+  selectArea(areaId) {
+    this.areaId.set(areaId);
+    this.error.set("");
+    if (this.autoSave() && areaId) queueMicrotask(() => this.save());
+  }
+  selectBranch(preferred = "") {
+    const ids = this.branchOptions().map((option) => option.value);
+    this.branchId.set(ids.length === 1 ? ids[0] : ids.includes(preferred) ? preferred : "");
+  }
+  normalizeLocationText(value) {
+    return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  }
+  locationMatch(left, right) {
+    const a = this.normalizeLocationText(left);
+    const b = this.normalizeLocationText(right);
+    return !!a && !!b && (a === b || a.includes(b) || b.includes(a));
+  }
+  locate() {
+    if (!navigator.geolocation) {
+      this.error.set("Location is unavailable. Choose your city manually.");
+      return;
+    }
+    this.locating.set(true);
+    this.error.set("");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (!this.disposed) {
+          this.locating.set(false);
+          void this.resolveCurrentLocation(position.coords.latitude, position.coords.longitude);
+        }
+      },
+      () => {
+        if (!this.disposed) {
+          this.locating.set(false);
+          this.error.set("Location permission was denied or unavailable. Choose your city manually.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 12e3, maximumAge: 0 }
+    );
+  }
+  async resolveCurrentLocation(lat, lng) {
+    if (this.busy() || this.locating()) return;
+    this.busy.set(true);
+    this.error.set("");
+    const seq = ++this.sequence;
+    try {
+      const result = await firstValueFrom2(this.http.post("/storefront-api/reverse-location", { lat, lng }));
+      if (seq !== this.sequence || this.disposed) return;
+      const returnedCity = this.normalizeLocationText(result.city);
+      const supportedCities = Array.from(/* @__PURE__ */ new Set([
+        ...this.locations().map((location) => location.cityName).filter((value) => !!value),
+        ...this.allAreas().map((area) => area.cityName).filter((value) => !!value)
+      ]));
+      const city = supportedCities.find((candidate) => this.locationMatch(candidate, result.city));
+      if (!city) {
+        this.city.set("");
+        this.branchId.set("");
+        this.areaId.set("");
+        this.confirmed.set(false);
+        this.error.set(`We do not deliver to ${result.city.trim() || "your current city"}. Please choose a supported city.`);
+        return;
+      }
+      const areas = await this.loadAreas(this.businessId(), city);
+      if (seq !== this.sequence || this.disposed) return;
+      const cityAreas = (areas ?? []).filter((area) => this.locationMatch(area.cityName, city));
+      const matched = cityAreas.find((area) => this.locationMatch(area.areaName, result.area)) ?? (cityAreas.length === 1 ? cityAreas[0] : void 0);
+      this.city.set(city);
+      this.selectBranch(matched?.businessLocationId);
+      this.areaId.set(matched?.id || "");
+      this.currentLat = lat;
+      this.currentLng = lng;
+      this.confirmed.set(true);
+      if (this.autoSave() && matched) queueMicrotask(() => this.save());
+      if (!matched) this.error.set("We found your city. Please choose the delivery area.");
+    } catch (e) {
+      if (seq !== this.sequence || this.disposed) return;
+      this.error.set(e instanceof HttpErrorResponse4 && e.status === 422 ? "Please choose a location in Pakistan." : "We could not identify your current location. Choose your city manually.");
+      this.confirmed.set(false);
+    } finally {
+      if (!this.disposed) this.busy.set(false);
+    }
+  }
+  save() {
+    const area = this.chosen();
+    if (!area || this.busy() || this.locating() || this.areasLoading()) return;
+    this.selected.emit({ deliveryAreaId: area.id, lat: this.confirmed() ? this.currentLat : null, lng: this.confirmed() ? this.currentLng : null, pinConfirmed: this.confirmed(), city: area.cityName, area: area.areaName });
+  }
+};
+DeliveryLocation = __decorateClass([
+  Component3({
+    selector: "app-delivery-location",
+    imports: [ThemeSelect],
+    template: `
+    <p class="muted fulfillment-prompt">Please select your location</p>
+    <div class="current-location-wrap">
+      <button class="current-location-button" type="button" (click)="locate()" [disabled]="locating() || busy()">
+        <span class="current-location-icon" aria-hidden="true">\u2316</span>
+        {{ locating() ? 'Finding your location\u2026' : 'Use Current Location' }}
+      </button>
+    </div>
+    @if (error()) { <p role="alert" class="form-error">{{ error() }}</p> }
+    @if (areasLoading()) { <p role="status" class="muted">Loading delivery areas\u2026</p> }
+    @if (areasError()) {
+      <p role="alert" class="form-error">{{ areasError() }}</p>
+      <button type="button" class="text-button" (click)="loadAreas(businessId(), city())">Retry delivery areas</button>
+    }
+    <app-theme-select label="City" [value]="city()" [options]="cityOptions()" placeholder="Choose a city" (valueChange)="changeCity($event)" />
+    @if (!cityOptions().length && !areasLoading()) { <p class="notice">No delivery cities are configured for this business yet.</p> }
+    @if (branchOptions().length > 1) {
+      <app-theme-select label="Delivery branch" [value]="branchId()" [options]="branchOptions()" placeholder="Choose a delivery branch" (valueChange)="changeBranch($event)" />
+    }
+    <app-theme-select label="Delivery area" [value]="areaId()" [options]="areaOptions()" placeholder="Choose a delivery area" (valueChange)="selectArea($event)" />
+    @if (!areasLoading() && !areasError() && city() && !areas().length) { <p class="notice">No delivery areas are available for this city. Choose another city or use pickup.</p> }
+    @if (chosen(); as area) {
+      <section class="pickup-summary"><small>DELIVERED BY</small><strong>{{ area.branchName }}</strong><p>{{ area.areaName }}, {{ area.cityName }}</p><p>Delivery charge: Rs. {{ area.deliveryCharges }}</p></section>
+    }
+    @if (!autoSave()) { <button class="primary full" type="button" (click)="save()" [disabled]="!chosen() || busy() || locating() || areasLoading()">Save delivery location \u2197</button> }
+  `
+  })
+], DeliveryLocation);
+
 // src/app/features/checkout/checkout.ts
 var Checkout = class {
-  store = inject5(StorefrontStore);
-  fb = inject5(FormBuilder2);
+  store = inject7(StorefrontStore);
+  BUSINESS_CONFIG = BUSINESS_CONFIG;
+  fb = inject7(FormBuilder2);
   pickup = this.store.mode() === "pickup";
-  deliveryCharge = computed3(
+  pickupOptions = computed5(() => this.store.locations().map((location) => ({
+    value: location.id,
+    label: `${location.name} \u2014 ${location.address}`
+  })));
+  locationChanging = signal6(false);
+  deliveryCharge = computed5(
     () => this.pickup ? 0 : this.store.deliveryMapping()?.deliveryCharges ?? null
   );
+  originalSubtotal() {
+    const cart = this.store.cart();
+    return cart?.originalSubtotal ?? cart?.subtotal ?? 0;
+  }
+  discountAmount() {
+    const cart = this.store.cart();
+    return cart?.discountAmount ?? Math.max(0, this.originalSubtotal() - (cart?.subtotal ?? 0));
+  }
   paymentTaxRate() {
     const method = this.form.controls.paymentMethod.value;
     return this.store.paymentTaxRate(method === "card" ? "Card" : "Cash");
   }
   paymentTaxAmount() {
     const rate = this.paymentTaxRate();
-    const subtotal = this.store.cart()?.subtotal ?? 0;
-    return rate === null ? 0 : subtotal * rate / 100;
+    const taxableSubtotal = this.promoQuote()?.originalSubTotal ?? this.originalSubtotal();
+    return rate === null ? 0 : taxableSubtotal * rate / 100;
+  }
+  taxNote() {
+    return this.form.controls.paymentMethod.value === "card" ? "*Pay online & enjoy the card tax rate." : "*Cash payment tax applies.";
   }
   payableTotal() {
-    const base = this.store.orderTotal();
-    return base === null ? null : base + this.paymentTaxAmount();
+    const base = this.promoQuote()?.subTotal ?? this.store.cart()?.subtotal ?? null;
+    const fee = this.deliveryCharge();
+    return base === null || fee === null ? null : base + fee + this.paymentTaxAmount();
   }
-  busy = signal4(false);
-  uncertain = signal4(false);
-  error = signal4("");
-  order = signal4(null);
+  busy = signal6(false);
+  uncertain = signal6(false);
+  error = signal6("");
+  promoError = signal6("");
+  promoQuote = signal6(null);
+  promoPending = signal6(false);
+  promoStatusRetry = signal6(false);
+  order = signal6(null);
   form = this.fb.nonNullable.group({
     customerName: ["", [Validators2.required, Validators2.pattern(/\S/)]],
     customerMobile: ["", [Validators2.required, Validators2.pattern(/^03[0-9]{9}$/)]],
@@ -1271,10 +1703,89 @@ var Checkout = class {
     area: [this.store.deliveryAddress()?.area || "", this.pickup ? [] : [Validators2.required]],
     city: [this.store.deliveryAddress()?.city || "", this.pickup ? [] : [Validators2.required]],
     notes: [""],
+    changeRequest: [""],
+    promoCode: [""],
     paymentMethod: [this.pickup ? "pay-at-pickup" : "cod", [Validators2.required, Validators2.pattern(this.pickup ? /^(pay-at-pickup|card)$/ : /^(cod|card)$/)]]
   });
+  cartSnapshot() {
+    return (this.store.cart()?.items ?? []).map((item) => ({
+      item,
+      product: this.store.products().find(
+        (product) => product.id === item.ecommerceProductId || product.variants?.some((variant) => variant.ecommerceProductId === item.ecommerceProductId)
+      )
+    }));
+  }
+  async restoreCart(snapshot) {
+    for (const { item, product } of snapshot) {
+      if (!product) continue;
+      const variant = product.variants?.find((option) => option.ecommerceProductId === item.ecommerceProductId);
+      await this.store.add(product, item.quantity, variant);
+    }
+  }
+  async changePickupLocation(locationId) {
+    if (!locationId || locationId === this.store.locationId() || this.locationChanging()) return;
+    const snapshot = this.cartSnapshot();
+    this.locationChanging.set(true);
+    try {
+      await this.store.select("pickup", locationId);
+      await this.restoreCart(snapshot);
+    } finally {
+      this.locationChanging.set(false);
+    }
+  }
+  async selectDeliveryAddress(address) {
+    const snapshot = this.cartSnapshot();
+    this.locationChanging.set(true);
+    try {
+      this.store.setDeliveryAddress(address);
+      await this.store.useDelivery(true);
+      this.form.patchValue({ deliveryAddress: `${address.area}, ${address.city}`, area: address.area, city: address.city });
+      await this.restoreCart(snapshot);
+    } finally {
+      this.locationChanging.set(false);
+    }
+  }
   paymentLabel() {
     return this.form.controls.paymentMethod.value === "card" ? this.pickup ? "Pay by card at pickup" : "Card on delivery" : this.pickup ? "Pay cash at pickup" : "Cash on delivery";
+  }
+  promoCodeChanged() {
+    if (this.promoQuote()) this.promoQuote.set(null);
+    this.promoError.set("");
+  }
+  removePromo() {
+    this.form.controls.promoCode.setValue("");
+    this.promoQuote.set(null);
+    this.promoError.set("");
+    this.promoStatusRetry.set(false);
+    this.error.set("");
+  }
+  async quotePromo() {
+    const code = this.form.controls.promoCode.value.trim();
+    const cart = this.store.cart();
+    if (!code || !cart) return;
+    this.busy.set(true);
+    this.promoError.set("");
+    try {
+      const quote = await this.store.api.quotePromoCode(cart.cartId, this.store.guestToken(), code);
+      const productTotal = Number(
+        quote.merchandiseSubTotal ?? quote.originalSubTotal ?? quote.subTotal ?? cart.subtotal ?? 0
+      );
+      const voucherDiscount = Number(quote.promoDiscountAmount ?? 0);
+      if (!Number.isFinite(productTotal) || productTotal < 0 || !Number.isFinite(voucherDiscount) || voucherDiscount < 0 || voucherDiscount > productTotal) {
+        this.promoQuote.set(null);
+        this.promoError.set(
+          `This voucher discount (Rs. ${Math.max(0, voucherDiscount).toFixed(0)}) is greater than your product total (Rs. ${Math.max(0, productTotal).toFixed(0)}). Add more products or remove the voucher.`
+        );
+        return;
+      }
+      this.promoQuote.set(quote);
+      this.promoStatusRetry.set(false);
+    } catch (e) {
+      this.promoQuote.set(null);
+      this.promoError.set(apiMessage(e) ?? "This promo code could not be applied.");
+    } finally {
+      this.busy.set(false);
+    }
   }
   async submit() {
     this.form.markAllAsTouched();
@@ -1285,24 +1796,50 @@ var Checkout = class {
     this.busy.set(true);
     this.error.set("");
     try {
-      const { paymentMethod, ...details } = this.form.getRawValue();
+      const { paymentMethod, changeRequest, promoCode: rawPromoCode, ...details } = this.form.getRawValue();
+      const promoCode = rawPromoCode.trim();
       const request = buildCheckoutRequest(
-        { ...details, paymentMethod: paymentMethod === "card" ? "Card" : "Cash", notes: paymentMethod === "card" ? [this.paymentLabel(), details.notes].filter(Boolean).join("\n") : details.notes },
+        { ...details, paymentMethod: paymentMethod === "card" ? "Card" : "Cash", notes: [
+          paymentMethod === "card" ? this.paymentLabel() : "",
+          details.notes,
+          changeRequest.trim() ? `Change request: ${changeRequest.trim()}` : ""
+        ].filter(Boolean).join("\n") },
         cart.cartId,
         this.pickup ? "pickup" : "delivery",
         this.store.location(),
         this.pickup ? null : this.store.deliveryMapping()
       );
-      const placed = await this.store.api.checkout(
-        request,
-        this.store.guestToken(),
-        this.store.sessionToken()
-      );
+      if (promoCode && !this.promoQuote()) {
+        await this.quotePromo();
+        if (this.promoQuote()) this.error.set("Review the voucher discount, then place the order again.");
+        return;
+      }
+      const requestWithPromo = promoCode ? {
+        ...request,
+        promoCode,
+        ...this.promoQuote() ? { expectedPromoDiscount: this.promoQuote().promoDiscountAmount } : {}
+      } : request;
+      let placed;
+      if (!promoCode) {
+        placed = await this.store.api.checkout(requestWithPromo, this.store.guestToken(), this.store.sessionToken());
+      } else {
+        placed = await this.placePromoOrder(requestWithPromo, cart.cartId);
+      }
       saveRecentOrder(BUSINESS_CONFIG.shortCode, placed.orderNumber);
       this.order.set(placed);
       this.store.completeOrder();
     } catch (e) {
-      const rejected = e instanceof HttpErrorResponse4 && e.status >= 400 && e.status < 500;
+      const promoConflict = !!this.form.controls.promoCode.value.trim() && e instanceof HttpErrorResponse5 && e.status === 409 && e.error && typeof e.error.totalAmount === "number";
+      if (promoConflict) {
+        this.error.set("The voucher total changed while placing the order. Please apply the voucher again.");
+        return;
+      }
+      if (this.form.controls.promoCode.value.trim() && e instanceof HttpErrorResponse5 && e.status === 503) {
+        this.promoStatusRetry.set(true);
+        this.error.set("Voucher redemption is still processing. Check the voucher status again.");
+        return;
+      }
+      const rejected = e instanceof HttpErrorResponse5 && e.status >= 400 && e.status < 500;
       if (rejected) {
         this.error.set(apiMessage(e) ?? "The order was not accepted. Check your details and try again.");
       } else {
@@ -1315,11 +1852,73 @@ var Checkout = class {
       this.busy.set(false);
     }
   }
+  async placePromoOrder(request, cartId) {
+    let requestToSubmit = request;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await this.store.api.checkoutRaw(
+          requestToSubmit,
+          this.store.guestToken(),
+          this.store.sessionToken()
+        );
+        if (response.status === "PromoPending") {
+          this.promoPending.set(true);
+          return await this.pollPromoCheckout(cartId);
+        }
+        return readPlacedOrder(response);
+      } catch (e) {
+        const conflict = e instanceof HttpErrorResponse5 && e.status === 409 && e.error && typeof e.error.totalAmount === "number";
+        if (!conflict || attempt > 0) throw e;
+        requestToSubmit = {
+          ...request,
+          expectedPromoDiscount: Number(e.error.promoDiscountAmount ?? 0),
+          expectedTotalAmount: Number(e.error.totalAmount)
+        };
+      }
+    }
+    throw new Error("The voucher could not be confirmed.");
+  }
+  async pollPromoCheckout(cartId) {
+    const delays = [2e3, 4e3, 8e3];
+    let attempt = 0;
+    try {
+      while (true) {
+        const status = await this.store.api.promoCheckoutStatus(cartId, this.store.guestToken(), this.store.sessionToken());
+        if (status.status === "PromoRejected") {
+          await this.store.select(this.pickup ? "pickup" : "delivery", this.store.locationId());
+          throw new Error("The voucher was rejected. Your cart has been restored without the voucher.");
+        }
+        if (status.order) return readPlacedOrder(status.order);
+        await new Promise((resolve) => setTimeout(resolve, delays[attempt++] ?? 15e3));
+      }
+    } finally {
+      this.promoPending.set(false);
+    }
+  }
+  async retryPromoStatus() {
+    const cart = this.store.cart();
+    if (!cart) return;
+    this.busy.set(true);
+    this.promoPending.set(true);
+    this.promoStatusRetry.set(false);
+    this.error.set("");
+    try {
+      const placed = await this.pollPromoCheckout(cart.cartId);
+      saveRecentOrder(BUSINESS_CONFIG.shortCode, placed.orderNumber);
+      this.order.set(placed);
+      this.store.completeOrder();
+    } catch (e) {
+      this.promoStatusRetry.set(e instanceof HttpErrorResponse5 && e.status === 503);
+      this.error.set(apiMessage(e) ?? "Voucher redemption is still processing. Try checking its status again.");
+    } finally {
+      this.busy.set(false);
+    }
+  }
 };
 Checkout = __decorateClass([
-  Component2({
+  Component4({
     selector: "app-checkout",
-    imports: [ReactiveFormsModule2, CurrencyPipe2, OrderTracking],
+    imports: [ReactiveFormsModule2, CurrencyPipe2, OrderTracking, ThemeSelect, DeliveryLocation],
     template: `
     @if (order(); as placed) {
       <div class="empty-state" role="status">
@@ -1339,8 +1938,38 @@ Checkout = __decorateClass([
         [autoStart]="true"
       />
     } @else {
-      <form [formGroup]="form" (ngSubmit)="submit()">
-        <p class="muted">{{ pickup ? 'Pickup order' : 'Delivery order' }} \xB7 Guest checkout</p>
+      <form class="checkout-layout" [formGroup]="form" (ngSubmit)="submit()">
+        <section class="checkout-details-column">
+        <div class="checkout-heading">
+          <h3>Checkout</h3>
+        </div>
+        <div class="checkout-mode-banner">
+          <span class="checkout-mode-icon" aria-hidden="true">{{ pickup ? '\u{1F4CD}' : '\u{1F69A}' }}</span>
+          <div>
+            <p>This is a <strong>{{ pickup ? 'Pickup Order' : 'Delivery Order' }}</strong></p>
+            <small>Just a last step, please enter your details.</small>
+          </div>
+        </div>
+        @if (BUSINESS_CONFIG.retail && pickup) {
+          <app-theme-select
+            label="Pickup branch"
+            [value]="store.locationId()"
+            [options]="pickupOptions()"
+            placeholder="Choose a pickup branch"
+            (valueChange)="changePickupLocation($event)"
+          />
+        } @else if (BUSINESS_CONFIG.retail) {
+          <section class="checkout-location-selector">
+            <app-delivery-location
+              [businessId]="store.business()?.id || ''"
+              [locations]="store.locations()"
+              [initial]="store.deliveryAddress()"
+              [autoSave]="true"
+              (selected)="selectDeliveryAddress($event)"
+            />
+          </section>
+        }
+        <p class="muted checkout-legacy-intro">{{ pickup ? 'Pickup order' : 'Delivery order' }} \xB7 Guest checkout</p>
         @if (pickup) {
           <section class="pickup-summary">
             <small>PICKUP FROM</small><strong>{{ store.location()?.name }}</strong>
@@ -1379,14 +2008,15 @@ Checkout = __decorateClass([
             /></label>
           </div>
         }
-        <fieldset class="payment-options">
-          <legend>Payment method</legend>
+        <fieldset class="payment-options checkout-payment-options">
+          <legend>Payment information</legend>
+          <div class="payment-choice-grid">
           <label class="payment-choice"
             ><input
               type="radio"
               formControlName="paymentMethod"
               [value]="pickup ? 'pay-at-pickup' : 'cod'"
-            /><span
+            /><span class="payment-method-icon" aria-hidden="true">\u{1F6E1}\uFE0F</span><span
               ><strong>{{ pickup ? 'Pay cash at pickup' : 'Cash on delivery' }}</strong
               ><small>{{
                 pickup
@@ -1397,10 +2027,11 @@ Checkout = __decorateClass([
           >
           <label class="payment-choice">
             <input type="radio" formControlName="paymentMethod" value="card" />
-            <span><strong>{{ pickup ? 'Pay by card at pickup' : 'Card on delivery' }}</strong>
+            <span class="payment-method-icon" aria-hidden="true">\u{1F4B3}</span><span><strong>{{ pickup ? 'Pay by card at pickup' : 'Card on delivery' }}</strong>
               <small>{{ pickup ? 'Pay by card when you collect your order.' : 'Pay by card when your order arrives.' }}</small>
             </span>
           </label>
+          </div>
         </fieldset>
         @if (store.paymentTaxError()) {
           <p class="form-error" role="alert">{{ store.paymentTaxError() }}</p>
@@ -1412,47 +2043,88 @@ Checkout = __decorateClass([
             maxlength="500"
           ></textarea>
         </label>
-        <div class="total-row">
-          <span>Subtotal</span
-          ><strong>{{ store.cart()?.subtotal | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
-        </div>
-        @if (pickup) {
-          <div class="total-row"><span>Delivery charges</span><strong>Rs. 0</strong></div>
-          <p class="muted">
-            You\u2019ll pay at pickup. Your order remains unpaid until the restaurant collects payment.
-          </p>
-        } @else {
-          <div class="total-row">
-            <span>Delivery charges</span>
-            <strong>{{ deliveryCharge() === null ? 'Unavailable' : (deliveryCharge() | currency: 'PKR' : 'Rs. ' : '1.0-2') }}</strong>
+        <label class="field checkout-change-request">Change request<input formControlName="changeRequest" inputmode="numeric" placeholder="Rs.  500" /></label>
+        </section>
+        <section class="checkout-order-column">
+        <section class="promo-code-panel" aria-label="Promo code">
+          <label class="field">Promo or gift voucher<input formControlName="promoCode" (input)="promoCodeChanged()" placeholder="Enter promo code" autocomplete="off" /></label>
+          <button class="secondary" type="button" (click)="promoQuote() ? removePromo() : quotePromo()" [disabled]="busy() || (!promoQuote() && !form.controls.promoCode.value.trim())">
+            {{ promoQuote() ? 'Remove voucher' : 'Apply' }}
+          </button>
+          @if (promoQuote(); as quote) {
+            <p class="promo-success" role="status">Voucher applied: {{ quote.promoDiscountAmount | currency: 'PKR' : 'Rs. ' : '1.0-2' }} off</p>
+          }
+          @if (promoError()) { <p class="form-error" role="alert">{{ promoError() }}</p> }
+        </section>
+        <section class="checkout-summary-panel" aria-label="Your order">
+          <div class="checkout-summary-heading"><h3>Your order</h3><span>{{ store.cart()?.itemCount || store.cart()?.items?.length || 0 }} item(s)</span></div>
+          <div class="checkout-items">
+            @for (item of store.cart()?.items || []; track item.id) {
+              <div class="checkout-item">
+                <img [src]="item.imageUrl || 'assets/product-placeholder.svg'" [alt]="item.productName" />
+                <div><strong>{{ item.quantity }} \xD7 {{ item.productName }}</strong><small>{{ item.unitPrice | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</small></div>
+                <strong>{{ item.lineTotal | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+              </div>
+            }
           </div>
-        }
-        @if (paymentTaxRate() !== null) {
-          <div class="total-row">
-            <span>Payment tax ({{ paymentTaxRate() }}%)</span>
+          <section class="checkout-total-summary" aria-label="Order total">
+          @if (discountAmount() > 0) {
+            <div class="checkout-total-row">
+              <span class="checkout-total-icon" aria-hidden="true">\u25B1</span><span>Discount</span>
+              <strong>-{{ discountAmount() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+            </div>
+          }
+          @if (promoQuote()?.promoDiscountAmount; as promoDiscount) {
+            <div class="checkout-total-row">
+              <span class="checkout-total-icon" aria-hidden="true">\u25B1</span><span>Promo discount</span>
+              <strong>-{{ promoDiscount | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+            </div>
+          }
+          <div class="checkout-total-row">
+            <span class="checkout-total-icon" aria-hidden="true">\u25A4</span>
+            <span>Tax ({{ paymentTaxRate() ?? 0 }}%)<small>{{ taxNote() }}</small></span>
             <strong>{{ paymentTaxAmount() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
           </div>
-        }
-        @if (store.orderTotal() !== null) {
-          <div class="total-row"><strong>Total amount</strong><strong>{{ payableTotal() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong></div>
-        }
+          <div class="checkout-total-row">
+            <span class="checkout-total-icon" aria-hidden="true">\u25B1</span><span>Delivery Fee</span>
+            <strong>{{ pickup ? 'Rs. 0' : (deliveryCharge() === null ? 'Unavailable' : (deliveryCharge() | currency: 'PKR' : 'Rs. ' : '1.0-2')) }}</strong>
+          </div>
+          <div class="checkout-total-row checkout-total-row--grand">
+            <span class="checkout-total-icon" aria-hidden="true">\u25A3</span><span>Total</span>
+            <strong>{{ payableTotal() | currency: 'PKR' : 'Rs. ' : '1.0-2' }}</strong>
+          </div>
+          </section>
+        </section>
         @if (error()) {
           <p class="form-error" role="alert">{{ error() }}</p>
         }
+        @if (promoPending()) {
+          <p class="muted" role="status">Your voucher is being redeemed securely. Checking order status\u2026</p>
+        }
+        @if (promoStatusRetry()) {
+          <button class="secondary" type="button" (click)="retryPromoStatus()" [disabled]="busy()">Check voucher status again</button>
+        }
         <button
-          class="primary full"
+          class="primary full checkout-submit"
           type="submit"
           [disabled]="
             busy() ||
+            locationChanging() ||
             uncertain() ||
+            form.invalid ||
             (!pickup && deliveryCharge() === null) ||
             !store.cart()?.items?.length
           "
         >
           {{
-            busy() ? 'Placing order\u2026' : pickup ? 'Place pickup order \u2197' : 'Place delivery order \u2197'
+            busy() ? (promoPending() ? 'Applying voucher\u2026' : 'Placing order\u2026') : pickup ? 'Place pickup order \u2197' : 'Place delivery order \u2197'
           }}
         </button>
+        @if (pickup) {
+          <p class="muted checkout-payment-note">
+            You\u2019ll pay at pickup. Your order remains unpaid until the restaurant collects payment.
+          </p>
+        }
         @if (form.touched && form.invalid) {
           <p class="form-error">
             {{
@@ -1462,6 +2134,7 @@ Checkout = __decorateClass([
             }}
           </p>
         }
+        </section>
       </form>
     }
   `
@@ -1471,14 +2144,14 @@ Checkout = __decorateClass([
 // tests/client-test-exports.ts
 import { FormBuilder as FormBuilder3 } from "@angular/forms";
 import { CurrencyPipe as CurrencyPipe3 } from "@angular/common";
-import { HttpErrorResponse as HttpErrorResponse5 } from "@angular/common/http";
+import { HttpErrorResponse as HttpErrorResponse6 } from "@angular/common/http";
 export {
   BrandTheme,
   Checkout,
   CurrencyPipe3 as CurrencyPipe,
   FormBuilder3 as FormBuilder,
   FormControl,
-  HttpErrorResponse5 as HttpErrorResponse,
+  HttpErrorResponse6 as HttpErrorResponse,
   OrderTracking,
   StorefrontApi,
   StorefrontStore,

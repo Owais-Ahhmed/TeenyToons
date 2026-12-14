@@ -21,7 +21,7 @@ The ignored local `.env` contains the supplied development login. For another ma
 
 ## Client configuration and branding
 
-Change `shortCode` in `src/app/config/business.config.ts`. Current business: TGH, The Green House. Gateway: `src/environments/environment.ts`.
+Change `shortCode` in `src/app/config/business.config.ts`. Current business: TTN, Teeney Toons. Gateway: `src/environments/environment.ts`.
 
 The business lookup supplies the logo for the header and footer. Relative logo paths resolve against the gateway origin. A fixed-purpose, size-limited logo proxy makes API-hosted images available for browser palette extraction. Missing/invalid logos fall back to the business short code and name; no unrelated client logo is shown.
 
@@ -30,23 +30,23 @@ The logo's dominant colors supply primary, dark, accent and surface defaults. Br
 **Custom client styling:** edit `src/styles/client-overrides.css`, loaded after the main styles. You can override tokens or use ordinary component selectors:
 
 ```css
-:root[data-business-code='TGH'] {
+:root[data-business-code='TTN'] {
   --client-brand-primary: #23513b;
   --client-brand-font: 'Segoe UI', sans-serif;
 }
 ```
 
-The business code attribute is set on the document root. `--client-brand-dark`, `--client-brand-accent` and `--client-brand-surface` override other palette colors. Client values take priority over automatic colors. `src/styles/theme.css` selects the base stylesheet; `tgh.css`, `amg.css`, and `ember.css` demonstrate separate client files. Hero images remain CSS variables (`--hero-image-1` through `--hero-image-3`); restaurant photos are temporary Unsplash imagery. Product images come from the catalog API.
+The business code attribute is set on the document root. `--client-brand-dark`, `--client-brand-accent` and `--client-brand-surface` override other palette colors. Client values take priority over automatic colors. `src/styles/theme.css` selects the base stylesheet. Hero images remain CSS variables (`--hero-image-1` through `--hero-image-3`); restaurant photos are temporary Unsplash imagery. Product images come from the catalog API.
 
 ## Business, delivery and pickup
 
-The server queries `businessService/Business/GetBusinessByShortCode?code=TGH`. It returns only public business fields and its own branches. Optional city enrichment is filtered by business ID because the location-list endpoint currently returns other businesses too.
+The server queries `businessService/Business/GetBusinessByShortCode?code=TTN`. It returns only public business fields and its own branches. Optional city enrichment is filtered by business ID because the location-list endpoint currently returns other businesses too.
 
 Delivery loads the available-areas API first and resolves the chosen deliveryAreaId before catalog/cart requests. The mapped branch and fee are authoritative. Pickup lists the public business branches.
 
 Delivery opens a Leaflet/OpenStreetMap map. Customers can choose their city and area directly and save without pin confirmation. Browser geolocation is requested only on a button click. Confirming a map pin looks up city/locality through Photon. Unconfirmed manual addresses store null coordinates rather than pretending the city-center marker is an exact customer location. Selection is stored per business in sessionStorage and prefills checkout.
 
-Saving an area refreshes the selected branch's catalog. Empty catalog responses have an explicit message and a Refresh menu action. The updated TGH API returned 91 products during verification. Products must be published/synced for its business and location in the backend; sample products are never substituted into live carts.
+Saving an area refreshes the selected branch's catalog. Empty catalog responses have an explicit message and a Refresh menu action. Products must be published/synced for its business and location in the backend; sample products are never substituted into live carts.
 
 Pickup shows only the selected business's public branches. The customer chooses a branch, browses its catalog, adds products, and checks out with name/mobile plus optional email and notes. Payment is currently Pay at pickup, with zero delivery charges.
 
@@ -73,7 +73,7 @@ The hero slider uses GSAP crossfades and text entrances, with arrows, dots, keyb
 
 Production build and TypeScript checks pass. Fifteen automated tests cover login regression, mapped checkout, branch mismatch, tracking payloads, and branding.
 
-Browser checks cover TGH business/logo loading, API-mapped delivery branch resolution, city/area save without a confirmed pin, catalog refresh/empty state, pickup branch isolation, dropdown search/keyboard/Escape, slider controls, prior live-cart add/remove and animation cleanup. Real pickup submission and OTP remain UAT tasks; no live order was placed.
+Browser checks cover TTN business/logo loading, API-mapped delivery branch resolution, city/area save without a confirmed pin, catalog refresh/empty state, pickup branch isolation, dropdown search/keyboard/Escape, slider controls, prior live-cart add/remove and animation cleanup. Real pickup submission and OTP remain UAT tasks; no live order was placed.
 
 ## Updated customer APIs
 

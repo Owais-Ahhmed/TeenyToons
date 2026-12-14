@@ -6,7 +6,7 @@ smoke('server renders branding gate before storefront scripts run',async()=>{
  const r=await fetch(base);const html=await r.text();assert.equal(r.status,200);assert.match(html,/data-branding-ready/);assert.match(html,/Loading your restaurant/);
 });
 smoke('business proxy rejects an unrelated business code',async()=>{
- const r=await fetch(base+'/storefront-api/business?code=NOT-TGH');assert.equal(r.status,400);
+ const r=await fetch(base+'/storefront-api/business?code=NOT-TTN');assert.equal(r.status,400);
 });
 smoke('image proxy rejects traversal and unsupported sizes before upstream fetch',async()=>{
  for(const query of ['file=..%2F.env&width=480','file=valid.png&width=9999','file=https%3A%2F%2Fexample.com&width=480']) {

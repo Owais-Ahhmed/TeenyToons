@@ -17,7 +17,7 @@ const details = {
 const branch = {
   id: 'branch-1',
   name: 'Gulshan-e-Iqbal',
-  address: 'Green House Block-7',
+  address: 'Toon Town Block-7',
   city: 'Karachi',
   phone: '',
   published: true,
@@ -98,14 +98,14 @@ test('zero-fee delivery is valid when returned by the backend', () =>
     'area-1',
   ));
 test('success requires a confirmed order reference', () => {
-  assert.equal(readPlacedOrder({ order: { orderNumber: 'TGH-123' } }).orderNumber, 'TGH-123');
-  assert.equal(readPlacedOrder({ orderNumber: 'TGH-456' }).orderNumber, 'TGH-456');
+  assert.equal(readPlacedOrder({ order: { orderNumber: 'TTN-123' } }).orderNumber, 'TTN-123');
+  assert.equal(readPlacedOrder({ orderNumber: 'TTN-456' }).orderNumber, 'TTN-456');
   for (const value of [null, {}, { message: 'OK' }, { order: { orderNumber: '' } }])
     assert.throws(() => readPlacedOrder(value), /confirmation/);
 });
 test('REST and SignalR tracking accept documented data and reject partial or malformed updates', () => {
   const status = {
-    orderNumber: 'TGH-123',
+    orderNumber: 'TTN-123',
     orderStatus: 'Processing',
     paymentStatus: 'Pending',
     totalAmount: 1400,

@@ -31,7 +31,7 @@ html {
 body {
   margin: 0;
   /* Keep ambient page decoration client-neutral. The previous pink/purple
-     glows made the TGH flavor look like TTN even when its theme tokens were
+     glows made one theme flavor look like another even when its theme tokens were
      loaded correctly. */
   background: radial-gradient(circle at 8% 12%, color-mix(in srgb, var(--brand-accent) 24%, transparent) 0, transparent 27%), radial-gradient(circle at 92% 42%, color-mix(in srgb, var(--brand-primary) 12%, transparent) 0, transparent 24%), var(--brand-surface);
   color: #242b24;
@@ -1987,12 +1987,6 @@ html:not([data-branding-ready]) .food-backdrop { opacity: 0; }
 .food-bow { top: 61%; right: -36px; }
 .food-mug { top: 81%; left: 2%; width: 100px; color: var(--food-vector-mug); }
 .food-sparkle { top: 88%; right: 3%; width: 125px; }
-.tgh-vector { display: none; }
-html[data-business-code='TGH'] .food-vector:not(.tgh-vector) { display: none; }
-html[data-business-code='TGH'] .tgh-vector { display: block; }
-.tgh-cup { top: 15%; left: 2%; width: 128px; color: var(--food-vector-primary); }
-.tgh-leaf { top: 43%; right: 1%; width: 135px; color: var(--food-vector-secondary); }
-.tgh-croissant { top: 78%; left: 3%; width: 145px; color: var(--food-vector-gift); }
 html { scroll-behavior: smooth; }
 @media (max-width: 600px) {
   .food-backdrop { opacity: .15; }
